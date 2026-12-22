@@ -1,3 +1,5 @@
+<img src="logo.svg" alt="" width="72">
+
 # Panelwise
 
 A comic reader that runs in the browser. Open a CBR, CBZ or CBT file and read it. Files stay on your device; nothing is uploaded.
@@ -37,6 +39,7 @@ It can also be hosted as a static site.
 | --- | --- |
 | `index.html` | The interface and reader |
 | `worker.js` | Unpacks archives in a background worker |
+| `logo.svg` | Logo and browser tab icon |
 | `sample.js` | The built-in sample comic, drawn as SVG |
 | `unrar.js`, `unrar-wasm.js` | RAR support, from node-unrar-js |
 

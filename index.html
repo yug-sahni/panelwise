@@ -5,6 +5,7 @@
 <title>Panelwise comic reader</title>
 <meta name="claude:search" content="A comic book reader for CBR, CBZ and CBT files, like CDisplay or YACReader in a browser. Open or drop a comic to read it by single page, two-page spread or vertical scroll, left to right or right to left for manga, with zoom, fullscreen, keyboard shortcuts and a shelf that remembers your page. Files stay on the device. Bright yellow comic-style home screen with a dark reading view.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@400;500;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffd21f,#16296e);--ink:light-dark(#1a1330,#fff8e2);--card:light-dark(#fffaf0,#21388c);--red:light-dark(#d92b1c,#ffd21f);--onred:light-dark(#fff,#1a1330);--line:light-dark(#1a1330,#0b143c)}
@@ -28,6 +29,7 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stro
 #home{min-height:100%;padding:max(20px,env(safe-area-inset-top)) max(5vw,16px,env(safe-area-inset-right)) max(40px,env(safe-area-inset-bottom)) max(5vw,16px,env(safe-area-inset-left))}
 #home>*{max-width:1240px;margin-inline:auto}
 .top{display:flex;justify-content:flex-end;gap:8px;min-height:44px;align-items:center;--claude-color:var(--ink)}
+.logo{margin-right:auto;border-radius:12px;box-shadow:0 0 0 3px var(--line)}
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(20px,4vw,64px);align-items:center;padding-block:8px 48px}
 .hero h1{font-size:clamp(36px,5.6vw,68px)}
 .hero p{max-width:40ch;margin:16px 0 24px;font-size:17px}
@@ -40,7 +42,7 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stro
 .fan:hover img:nth-child(1){transform:rotate(-23deg)}.fan:hover img:nth-child(2){transform:rotate(21deg)}
 @media(max-width:640px){.hero{grid-template-columns:minmax(0,1fr);padding-bottom:28px}.fan{order:-1;width:82%;margin-inline:auto}}
 </style>
-  <div class="top"><button id="install" class="ghost" hidden>Install as an app</button><claude-share></claude-share></div>
+  <div class="top"><img class="logo" src="logo.svg" alt="" width="52" height="52"><button id="install" class="ghost" hidden>Install as an app</button><claude-share></claude-share></div>
   <section class="hero">
     <div>
       <h1>Panelwise</h1>
