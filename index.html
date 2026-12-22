@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Panelwise comic reader</title>
+<meta name="claude:search" content="A comic book reader for CBR, CBZ and CBT files, like CDisplay or YACReader in a browser. Open or drop a comic to read it by single page, two-page spread or vertical scroll, left to right or right to left for manga, with zoom, fullscreen, keyboard shortcuts and a shelf that remembers your page. Files stay on the device. Bright yellow comic-style home screen with a dark reading view.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffd21f,#16296e);--ink:light-dark(#1a1330,#fff8e2);--card:light-dark(#fffaf0,#21388c);--red:light-dark(#d92b1c,#ffd21f);--onred:light-dark(#fff,#1a1330);--line:light-dark(#1a1330,#0b143c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Bowlby One",Impact,sans-serif;font-weight:400;line-height:1.05;margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:0;background:none;border-radius:8px}
+:focus-visible{outline:3px solid #3f9bff;outline-offset:2px}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<main id="home">
+<style>
+#home{min-height:100%;padding:max(20px,env(safe-area-inset-top)) max(5vw,16px,env(safe-area-inset-right)) max(40px,env(safe-area-inset-bottom)) max(5vw,16px,env(safe-area-inset-left))}
+#home>*{max-width:1240px;margin-inline:auto}
+.top{display:flex;justify-content:flex-end;gap:8px;min-height:44px;align-items:center;--claude-color:var(--ink)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(20px,4vw,64px);align-items:center;padding-block:8px 48px}
+.hero h1{font-size:clamp(36px,5.6vw,68px)}
+.hero p{max-width:40ch;margin:16px 0 24px;font-size:17px}
+.big{background:var(--red);color:var(--onred);font-weight:700;font-size:18px;padding:14px 26px;border-radius:10px;box-shadow:0 5px 0 var(--line)}
+.big:active{transform:translateY(4px);box-shadow:0 1px 0 var(--line)}
+.hero small{display:block;margin-top:18px;font-size:14px}
+.fan{position:relative;aspect-ratio:1.18;padding:0;width:100%}
+.fan img{position:absolute;width:48%;top:8%;left:26%;border-radius:4px;box-shadow:0 14px 0 -4px #1a133033,0 0 0 4px #1a1330;transform-origin:50% 120%;transition:transform .25s}
+.fan img:nth-child(1){transform:rotate(-19deg)}.fan img:nth-child(2){transform:rotate(17deg)}.fan img:nth-child(3){transform:rotate(-2deg)}
+.fan:hover img:nth-child(1){transform:rotate(-23deg)}.fan:hover img:nth-child(2){transform:rotate(21deg)}
+@media(max-width:640px){.hero{grid-template-columns:minmax(0,1fr);padding-bottom:28px}.fan{order:-1;width:82%;margin-inline:auto}}
+</style>
+  <div class="top"><button id="install" class="ghost" hidden>Install as an app</button><claude-share></claude-share></div>
+  <section class="hero">
+    <div>
+      <h1>Panelwise</h1>
+      <p>Drop a comic anywhere on this page, or pick one from your device. It opens here and is never uploaded.</p>
+      <button class="big" id="pick">Open a comic</button>
+      <small>Reads CBR, CBZ and CBT, including very large files.</small>
+    </div>
+    <button class="fan" id="fan" aria-label="Read the sample comic"></button>
+  </section>
+<style>
+.shelfhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 24px;border-top:4px solid var(--line);padding-top:22px}
+.shelfhead h2{font-size:26px}.shelfhead span{font-size:14px}
+#shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:24px 20px;padding:20px 0 40px;list-style:none;margin:0 auto}
+#shelf li{display:flex;flex-direction:column}
+#shelf .cover{padding:0;aspect-ratio:2/3;background:var(--card);border-radius:4px;box-shadow:0 0 0 3px var(--line);overflow:hidden}
+#shelf .cover img{width:100%;height:100%;object-fit:cover;display:block}
+#shelf b{margin-top:12px;font-weight:700;line-height:1.25;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#shelf i{font-style:normal;font-size:14px}
+.bar{height:6px;background:color-mix(in srgb,var(--ink) 22%,transparent);border-radius:3px;margin-top:10px}.bar u{display:block;height:100%;background:var(--red);border-radius:3px}
+.acts{display:flex;flex-wrap:wrap;gap:0 14px}.acts button,.ghost{font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:3px;padding:0}
+.keys{display:flex;flex-wrap:wrap;gap:8px 26px;border-top:4px solid var(--line);padding-top:20px;font-size:14px}
+kbd{font:700 13px Rubik,sans-serif;background:var(--card);border-radius:5px;padding:3px 8px;box-shadow:0 0 0 2px var(--line);margin-right:4px}
+@media(hover:none){.keys{display:none}}
+@media(max-width:420px){#shelf{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+  <div class="shelfhead"><h2>Your shelf</h2><span>Kept in this browser, on this device only</span></div>
+  <ul id="shelf"></ul>
+  <div class="keys"><span><kbd>←</kbd><kbd>→</kbd> turn page</span><span><kbd>Space</kbd> read on</span><span><kbd>1</kbd> one page</span><span><kbd>2</kbd> two pages</span><span><kbd>3</kbd> scroll</span><span><kbd>W</kbd> fit width</span><span><kbd>+</kbd><kbd>−</kbd><kbd>0</kbd> zoom</span><span><kbd>M</kbd> manga order</span><span><kbd>F</kbd> fullscreen</span><span><kbd>Esc</kbd> close</span></div>
+</main>
+
+<section id="reader" hidden aria-label="Comic reader">
+<style>
+#reader{position:fixed;inset:0;background:#111014;color:#f6f2ea;color-scheme:dark;user-select:none;-webkit-user-select:none}
+#stage{position:absolute;inset:0;overflow:auto;display:flex;touch-action:pan-x pan-y;overscroll-behavior:contain;outline:0}
+#stage.drag{cursor:grabbing}
+#spread{display:flex;margin:auto;flex:none}#spread.rtl{flex-direction:row-reverse}
+#spread img,#strip img{display:block;-webkit-user-drag:none;pointer-events:none}
+#spread img{flex:none}
+#spread .bad,#strip .bad{display:grid;place-content:center;padding:24px;text-align:center;color:#d6cfc2;width:min(80vw,420px);min-height:300px}
+#strip{margin:0 auto;flex:none}#strip div{background:#1d1b22;margin-bottom:6px;overflow:hidden}#strip img{width:100%;height:100%}
+.chrome{position:absolute;inset-inline:0;z-index:2;background:#1d1b22f2;display:flex;align-items:center;gap:6px;padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right));transition:transform .2s}
+.chrome button{min-width:44px;display:grid;place-items:center;flex:none}.chrome button:hover{background:#ffffff1c}
+#bartop{top:0;padding-block:max(4px,env(safe-area-inset-top)) 4px}#barbot{bottom:0;padding-block:4px max(4px,env(safe-area-inset-bottom))}
+#reader.quiet #bartop{transform:translateY(-101%)}#reader.quiet #barbot{transform:translateY(101%)}
+#reader.quiet .chrome{visibility:hidden;transition:transform .2s,visibility 0s .2s}
+#name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+#slider{flex:1;height:44px;accent-color:#ffd21f;margin:0 6px}
+#count{font-variant-numeric:tabular-nums;font-size:15px;white-space:nowrap}
+#zoomv{font-size:14px;font-variant-numeric:tabular-nums}
+@media(max-width:560px){.wide{display:none!important}}
+#opts{position:absolute;z-index:3;top:calc(56px + env(safe-area-inset-top));right:8px;width:min(330px,calc(100% - 16px));max-height:calc(100% - 120px);overflow:auto;background:#2a2731;border-radius:12px;padding:16px;box-shadow:0 12px 40px #000a}
+fieldset{border:0;padding:0;margin:0 0 16px}legend{font-weight:500;padding:0;margin-bottom:6px}
+.seg{display:flex;gap:4px}.seg button{flex:1;background:#3a3643;font-size:15px;padding:0 6px}.seg button[aria-pressed=true]{background:#ffd21f;color:#1a1330;font-weight:700}
+#opts .full{width:100%;background:#3a3643}
+#extra{margin:14px 0 0;font-size:14px;overflow-wrap:anywhere;user-select:text}
+#busy{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;pointer-events:none;z-index:1}
+#busy::before{content:"";width:44px;height:44px;border-radius:50%;border:5px solid #ffffff30;border-top-color:#ffd21f;animation:r 1s linear infinite}@keyframes r{to{rotate:1turn}}
+</style>
+  <div id="stage" tabindex="0"><div id="spread"></div><div id="strip" hidden></div></div>
+  <div id="busy" hidden><span id="busyt">Opening</span></div>
+  <div class="chrome" id="bartop">
+    <button id="close" aria-label="Close comic"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <span id="name"></span>
+    <button id="full" class="wide" aria-label="Fullscreen"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+    <button id="gear" aria-label="Reading options" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+  </div>
+  <div id="opts" hidden>
+    <fieldset><legend>Layout</legend><div class="seg" data-k="layout"><button data-v="one">One page</button><button data-v="two">Two pages</button><button data-v="scroll">Scroll</button></div></fieldset>
+    <fieldset><legend>Fit</legend><div class="seg" data-k="fit"><button data-v="page">Whole page</button><button data-v="width">Width</button></div></fieldset>
+    <fieldset><legend>Reading order</legend><div class="seg" data-k="dir"><button data-v="ltr">Left to right</button><button data-v="rtl">Right to left</button></div></fieldset>
+    <button class="full" id="keep">Keep a copy on my shelf</button>
+    <p id="extra" hidden></p>
+  </div>
+  <div class="chrome" id="barbot">
+    <button id="left" aria-label="Page to the left"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <input type="range" id="slider" min="1" value="1" aria-label="Page">
+    <span id="count"></span>
+    <button id="right" aria-label="Page to the right"><svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button id="zout" class="wide" aria-label="Zoom out"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button id="zoomv" class="wide" aria-label="Reset zoom">100%</button>
+    <button id="zin" class="wide" aria-label="Zoom in"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+  </div>
+</section>
+
+<style>
+#drop{position:fixed;inset:12px;z-index:9;border:6px dashed #1a1330;background:#ffd21fee;color:#1a1330;display:grid;place-content:center;font:400 34px/1.1 "Bowlby One",Impact,sans-serif;text-align:center;pointer-events:none;border-radius:14px}
+dialog{border:0;border-radius:14px;padding:24px;width:min(420px,calc(100% - 32px));background:var(--card);color:var(--ink);box-shadow:0 0 0 4px var(--line)}dialog::backdrop{background:#000a}
+dialog h2{font-size:22px;margin-bottom:10px}dialog p{margin:0 0 16px;overflow-wrap:anywhere}
+dialog input{width:100%;height:46px;font-size:16px;border:2px solid var(--ink);border-radius:8px;background:transparent;padding:0 12px;margin-bottom:16px}
+dialog .row{display:flex;gap:10px;justify-content:flex-end}dialog .row button{padding:0 18px;font-weight:700}dialog .row .go{background:var(--red);color:var(--onred)}
+</style>
+<div id="drop" hidden>Drop it to read it</div>
+<dialog id="dlg"><form method="dialog"><h2 id="dt"></h2><p id="dp"></p><input id="dpw" type="password" aria-label="Archive password" autocomplete="off"><div class="row"><button value="no" id="dno">Cancel</button><button value="ok" class="go" id="dok">OK</button></div></form></dialog>
+<!-- No accept list: phones grey out .cbr files when one is set. -->
+<input type="file" id="file" hidden>
+
+<script src="sample.js"></script>
+<script src="worker.js" defer></script>
+<script src="unrar.js" defer></script>
+<script src="unrar-wasm.js" defer></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+/* ---------- things remembered on this device ---------- */
+let prefs = { layout: innerWidth > innerHeight * 1.15 ? 'two' : 'one', fit: 'page' };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem('panelwise') || '{}')); } catch (e) {}
+const savePrefs = () => { try { localStorage.setItem('panelwise', JSON.stringify(prefs)); } catch (e) {} };
+
+const memory = new Map(); // stands in when the browser gives no storage
+const dbReady = new Promise(done => {
+  try {
+    const r = indexedDB.open('panelwise', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('books', { keyPath: 'id' }); r.result.createObjectStore('files'); };
+    r.onsuccess = () => done(r.result); r.onerror = r.onblocked = () => done(null);
+  } catch (e) { done(null); }
+});
+const store = async (name, mode, act) => {
+  const db = await dbReady;
+  if (!db) throw new Error('no storage');
+  return new Promise((ok, no) => {
+    const tx = db.transaction(name, mode), q = act(tx.objectStore(name));
+    tx.oncomplete = () => ok(q.result); tx.onerror = tx.onabort = () => no(tx.error || q.error);
+  });
+};
+const putBook = async b => { memory.set(b.id, b); try { await store('books', 'readwrite', s => s.put(b)); } catch (e) {} };
+const allBooks = async () => { try { return await store('books', 'readonly', s => s.getAll()); } catch (e) { return [...memory.values()]; } };
+
+/* ---------- dialog ---------- */
+const ask = ({ title, text, ok = 'OK', cancel, password }) => new Promise(done => {
+  $('dt').textContent = title; $('dp').textContent = text; $('dok').textContent = ok;
+  $('dno').hidden = !cancel; $('dpw').hidden = !password; $('dpw').value = '';
+  const d = $('dlg'); d.returnValue = 'no';
+  d.onclose = () => { const v = $('dpw').value; $('dpw').value = ''; done(d.returnValue === 'ok' ? (password ? v : true) : null); };
+  if (d.open) d.close();
+  d.showModal(); (password ? $('dpw') : $('dok')).focus();
+});
+
+/* ---------- the open comic ---------- */
+let book = null, page = 0, shown = 1, zoom = 1, turn = 0, fitted = 1;
+const KEEP = 8; // pages held decoded on each side
+
+const scripts = new Promise(ok => document.readyState === 'complete' ? ok() : addEventListener('load', ok));
+let workerUrl;
+const connect = async () => {
+  await scripts;
+  if (!self.panelwiseWorker || !self.panelwiseUnrar || !self.UNRAR_WASM) throw { message: 'Part of the app is missing. If you downloaded it, extract the whole zip and open index.html from that folder.' };
+  workerUrl ||= URL.createObjectURL(new Blob([panelwiseUnrar + '\n' + panelwiseWorker + '\npanelwiseWorker();'], { type: 'text/javascript' }));
+  const w = new Worker(workerUrl), wait = new Map(); let n = 0;
+  w.onmessage = ({ data }) => { const p = wait.get(data.id); wait.delete(data.id); data.error ? p.no(data.error) : p.ok(data.value); };
+  w.onerror = () => { for (const p of wait.values()) p.no({ message: 'The archive reader could not start. Reload the page and try again.' }); wait.clear(); };
+  return { call: m => new Promise((ok, no) => { wait.set(++n, { ok, no }); w.postMessage({ ...m, id: n }); }), end: () => w.terminate() };
+};
+
+const openFile = async file => {
+  if (!file) return;
+  shut(); $('reader').hidden = false; $('home').hidden = true; busy('Opening ' + file.name); $('name').textContent = file.name;
+  let password = '';
+  for (;;) {
+    let w;
+    try {
+      w = await connect();
+      const got = await w.call({ op: 'open', file, password, wasm: UNRAR_WASM });
+      const xml = got.xml ? new DOMParser().parseFromString(got.xml, 'text/xml') : null;
+      const tag = t => xml?.querySelector(t)?.textContent.trim() || '';
+      const name = file.name.replace(/\.(cb[rzt]|rar|zip|tar)$/i, '').replace(/_/g, ' ');
+      const title = tag('Series') ? tag('Series') + (tag('Number') ? ' #' + tag('Number') : '') : name;
+      return await begin({ id: file.name + '|' + file.size, title, file, others: got.others.filter(o => !/^ComicInfo\.xml$/i.test(o)), multi: got.multi,
+        count: got.pages.length, manga: tag('Manga') === 'YesAndRightToLeft', end: w.end,
+        get: i => w.call({ op: 'page', entry: got.pages[i].e, name: got.pages[i].name }) });
+    } catch (e) {
+      w?.end();
+      if (e.code === 'password') {
+        busy(''); const p = await ask({ title: password ? 'Try again' : 'Password needed', text: e.message, ok: 'Open', cancel: true, password: true });
+        if (p) { password = p; busy('Opening ' + file.name); continue; }
+      } else { busy(''); await ask({ title: 'This file didn’t open', text: file.name + ': ' + (e.message || e) }); }
+      return goHome();
+    }
+  }
+};
+const openSample = () => {
+  shut(); $('reader').hidden = false; $('home').hidden = true;
+  begin({ id: 'sample', title: SAMPLE.title, others: [], count: SAMPLE.pages.length, end() {}, get: async i => SAMPLE.pages[i] });
+};
+
+const begin = async b => {
+  const old = (await allBooks()).find(x => x.id === b.id) || {};
+  book = b; b.cache = new Map(); b.rec = { ...old, id: b.id, title: b.title, count: b.count, dir: old.dir || (b.manga ? 'rtl' : 'ltr'), page: clamp(old.page || 0, 0, b.count - 1), at: Date.now() };
+  page = b.rec.page; zoom = 1;
+  $('name').textContent = b.title; $('slider').max = b.count;
+  $('keep').hidden = !b.file;
+  const risky = b.others.filter(o => /\.(exe|scr|bat|cmd|com|js|jse|vbs|lnk|msi|ps1|hta|jar|dll|apk|pif)$/i.test(o));
+  $('extra').hidden = !b.others.length && !b.multi;
+  $('extra').textContent = (b.multi ? 'This is one part of a multi-part archive, so later pages may be missing. ' : '') + (b.others.length ? 'Also in this archive, not opened: ' + b.others.slice(0, 12).join(', ') + (b.others.length > 12 ? ' and ' + (b.others.length - 12) + ' more' : '') + '.' : '');
+  $('reader').classList.remove('quiet'); $('stage').focus({ preventScroll: true });
+  paintOpts(); await relayout();
+  if (risky.length) ask({ title: 'A program is hidden in this file', text: 'Comics only need pictures, but this archive also contains ' + risky.slice(0, 5).join(', ') + '. It has not been opened or run, and reading here is fine. Don’t extract the archive and run it.' });
+  else hush();
+  if (!b.rec.cover) makeCover(b);
+};
+const makeCover = async b => {
+  try {
+    const p = await load(0, b); if (!p.w) return;
+    const c = document.createElement('canvas'); c.width = 300; c.height = 450;
+    const s = Math.max(300 / p.w, 450 / p.h), g = c.getContext('2d');
+    g.drawImage(p.img, (300 - p.w * s) / 2, 0, p.w * s, p.h * s);
+    b.rec.cover = c.toDataURL('image/jpeg', .82); putBook(b.rec);
+  } catch (e) {}
+};
+const shut = () => {
+  if (!book) return;
+  putBook(book.rec); book.end(); for (const p of book.cache.values()) p.then(x => x.url && URL.revokeObjectURL(x.url));
+  book = null; turn++; seen?.disconnect(); $('spread').replaceChildren(); $('strip').replaceChildren();
+};
+const goHome = () => { shut(); busy(''); $('opts').hidden = true; if (document.fullscreenElement) document.exitFullscreen(); $('reader').hidden = true; $('home').hidden = false; drawShelf(); };
+
+/* A page, decoded and measured. Failures become a note in the page's place. */
+const load = (i, b = book) => {
+  if (!b.cache.has(i)) b.cache.set(i, (async () => {
+    let url;
+    try {
+      url = URL.createObjectURL(await b.get(i));
+      const img = new Image(); img.src = url; img.alt = 'Page ' + (i + 1);
+      await img.decode();
+      return { img, url, w: img.naturalWidth || 900, h: img.naturalHeight || 1350 };
+    } catch (e) { return { url, bad: e.message && e.code ? e.message : 'This picture is damaged or in a format your browser can’t show.' }; }
+  })());
+  return b.cache.get(i);
+};
+const trim = () => {
+  for (const [i, p] of book.cache) if (Math.abs(i - page) > KEEP) { book.cache.delete(i); p.then(x => x.url && URL.revokeObjectURL(x.url)); }
+};
+const node = (p, i) => {
+  if (!p.bad) return p.img;
+  const d = document.createElement('div'); d.className = 'bad'; d.textContent = 'Page ' + (i + 1) + '. ' + p.bad; return d;
+};
+const busy = t => { $('busy').hidden = !t; $('busyt').textContent = t; };
+
+/* ---------- one and two page layouts ---------- */
+const isWide = p => p.w > p.h;
+let parts = [];
+const show = async (i, fromEnd) => {
+  const b = book, my = ++turn;
+  page = clamp(i, 0, b.count - 1);
+  const slow = setTimeout(() => my === turn && busy('Page ' + (page + 1)), 250);
+  const a = await load(page, b); let two = null;
+  if (my === turn && prefs.layout === 'two' && page > 0 && page + 1 < b.count && !isWide(a)) { const n = await load(page + 1, b); if (!isWide(n)) two = n; }
+  clearTimeout(slow);
+  if (my !== turn || b !== book) return;
+  busy(''); parts = two ? [a, two] : [a]; shown = parts.length;
+  $('spread').replaceChildren(...parts.map((p, k) => node(p, page + k)));
+  $('spread').className = b.rec.dir === 'rtl' ? 'rtl' : '';
+  size(); const s = $('stage');
+  s.scrollTop = fromEnd ? s.scrollHeight : 0; s.scrollLeft = b.rec.dir === 'rtl' ? s.scrollWidth : 0;
+  moved(); trim();
+  for (const k of [page + shown, page + shown + 1, page - 1]) { if (my !== turn) return; if (k >= 0 && k < b.count) await load(k, b); }
+};
+const size = () => {
+  if (!book || prefs.layout === 'scroll') return;
+  const good = parts.filter(p => !p.bad); if (!good.length) return;
+  const W = $('stage').clientWidth, H = $('stage').clientHeight, h = Math.max(...good.map(p => p.h));
+  const w = good.reduce((n, p) => n + p.w * h / p.h, 0); // scale facing pages to one height
+  fitted = prefs.fit === 'width' ? W / w : Math.min(W / w, H / h);
+  for (const p of good) { p.img.style.height = h * fitted * zoom + 'px'; p.img.style.width = p.w * h / p.h * fitted * zoom + 'px'; }
+};
+const back = async () => {
+  if (page === 0) return;
+  let to = page - 1;
+  if (prefs.layout === 'two' && to > 1) { const [x, y] = [await load(to), await load(to - 1)]; if (!isWide(x) && !isWide(y)) to--; }
+  show(to, true);
+};
+const step = d => {
+  if (!book) return;
+  if (prefs.layout === 'scroll') return jump(page + d);
+  if (d < 0) return back();
+  if (page + shown < book.count) show(page + shown); else $('reader').classList.remove('quiet');
+};
+const side = d => step(book?.rec.dir === 'rtl' && prefs.layout !== 'scroll' ? -d : d);
+
+/* ---------- scroll layout ---------- */
+let seen;
+const buildStrip = async () => {
+  const b = book, my = ++turn, first = await load(page, b); if (my !== turn) return;
+  const ratio = first.w ? first.w / first.h : 2 / 3;
+  $('strip').replaceChildren(...Array.from({ length: b.count }, (_, i) => { const d = document.createElement('div'); d.dataset.i = i; d.style.aspectRatio = ratio; return d; }));
+  stripWidth(); busy('');
+  $('stage').scrollTop = $('strip').children[page].offsetTop;
+  seen?.disconnect();
+  seen = new IntersectionObserver(es => { for (const e of es) {
+    const d = e.target, i = +d.dataset.i; d.near = e.isIntersecting;
+    if (!d.near) { d.replaceChildren(); continue; }
+    load(i, b).then(p => { if (b !== book || !d.near || d.firstChild) return; p.img?.removeAttribute('style'); if (p.w) d.style.aspectRatio = p.w / p.h; d.append(node(p, i)); });
+  } trim(); }, { root: $('stage'), rootMargin: '120% 0px' });
+  for (const d of $('strip').children) seen.observe(d);
+  moved();
+};
+const stripWidth = () => {
+  const W = $('stage').clientWidth; $('strip').style.width = (prefs.fit === 'width' ? W : Math.min(W, 860)) * zoom + 'px';
+};
+const jump = i => { const d = $('strip').children[clamp(i, 0, book.count - 1)]; if (d) $('stage').scrollTop = d.offsetTop; };
+$('stage').addEventListener('scroll', () => {
+  if (!book || prefs.layout !== 'scroll' || !$('strip').children.length) return;
+  const mid = $('stage').scrollTop + $('stage').clientHeight * .4, kids = $('strip').children;
+  let a = 0, z = kids.length - 1;
+  while (a < z) { const m = (a + z + 1) >> 1; if (kids[m].offsetTop <= mid) a = m; else z = m - 1; }
+  if (a !== page) { page = a; moved(); }
+}, { passive: true });
+
+/* ---------- shared ---------- */
+let saveT;
+const moved = () => {
+  const last = prefs.layout === 'two' && shown === 2 ? page + 1 : page;
+  $('count').textContent = (last > page ? page + 1 + '–' + (last + 1) : page + 1) + ' of ' + book.count;
+  $('slider').value = page + 1; $('slider').dir = book.rec.dir;
+  book.rec.page = page; book.rec.done = last === book.count - 1; book.rec.at = Date.now();
+  clearTimeout(saveT); const r = book.rec; saveT = setTimeout(() => putBook(r), 400);
+};
+const relayout = () => {
+  const s = prefs.layout === 'scroll'; $('strip').hidden = !s; $('spread').hidden = s; seen?.disconnect(); $('strip').replaceChildren(); $('spread').replaceChildren(); shown = 1;
+  return s ? buildStrip() : show(page);
+};
+const setZoom = (z, x, y) => {
+  if (!book) return;
+  const s = $('stage'), was = zoom; zoom = clamp(z, prefs.layout === 'scroll' ? .3 : 1, 6);
+  x ??= s.clientWidth / 2; y ??= s.clientHeight / 2; const k = zoom / was, l = (s.scrollLeft + x) * k - x, t = (s.scrollTop + y) * k - y;
+  prefs.layout === 'scroll' ? stripWidth() : size();
+  s.scrollLeft = l; s.scrollTop = t; $('zoomv').textContent = Math.round(zoom * 100) + '%';
+};
+const set = (k, v) => {
+  if (k === 'dir') { book.rec.dir = v; putBook(book.rec); } else { prefs[k] = v; savePrefs(); }
+  paintOpts();
+  if (k === 'fit') { zoom = 1; prefs.layout === 'scroll' ? (stripWidth(), jump(page)) : size(); } else relayout();
+  $('zoomv').textContent = Math.round(zoom * 100) + '%';
+};
+const paintOpts = () => {
+  for (const g of document.querySelectorAll('.seg')) for (const x of g.children) x.setAttribute('aria-pressed', x.dataset.v === (g.dataset.k === 'dir' ? book.rec.dir : prefs[g.dataset.k]));
+  $('keep').textContent = book.rec.kept ? 'Remove the copy from my shelf' : 'Keep a copy on my shelf'; $('zoomv').textContent = Math.round(zoom * 100) + '%';
+};
+let hushT;
+const hush = () => { clearTimeout(hushT); hushT = setTimeout(() => { if (book && $('opts').hidden && !$('reader').querySelector('.chrome :focus-visible,.chrome:hover')) $('reader').classList.add('quiet'); }, 2800); };
+const chrome = on => { const r = $('reader').classList; r.toggle('quiet', on === undefined ? undefined : !on); if (r.contains('quiet')) options(false); };
+const options = on => { $('opts').hidden = !on; $('gear').setAttribute('aria-expanded', on); };
+const fullscreen = () => { document.fullscreenElement ? document.exitFullscreen() : $('reader').requestFullscreen?.().catch(() => {}); };
+if (!document.fullscreenEnabled) $('full').hidden = true;
+
+$('close').onclick = goHome; $('full').onclick = fullscreen;
+$('gear').onclick = () => options($('opts').hidden);
+$('left').onclick = () => side(-1); $('right').onclick = () => side(1);
+$('zin').onclick = () => setZoom(zoom * 1.25); $('zout').onclick = () => setZoom(zoom / 1.25); $('zoomv').onclick = () => setZoom(1);
+$('slider').oninput = e => { $('count').textContent = e.target.value + ' of ' + book.count; };
+$('slider').onchange = e => { const i = e.target.value - 1; prefs.layout === 'scroll' ? jump(i) : show(i); };
+$('opts').onclick = e => { const k = e.target.closest('.seg')?.dataset.k, v = e.target.dataset.v; if (k && v) set(k, v); };
+$('keep').onclick = async () => {
+  const b = book, btn = $('keep'); btn.disabled = true;
+  try {
+    if (b.rec.kept) { await store('files', 'readwrite', s => s.delete(b.id)); b.rec.kept = false; }
+    else { btn.textContent = 'Saving a copy'; await store('files', 'readwrite', s => s.put(b.file, b.id)); b.rec.kept = true; navigator.storage?.persist?.().catch(() => {}); }
+    await putBook(b.rec);
+  } catch (e) { ask({ title: 'No room for a copy', text: 'This browser wouldn’t store the file. You can still open it from your device, and your page is remembered.' }); }
+  btn.disabled = false; if (book === b) paintOpts();
+};
+
+/* mouse and touch: edges turn the page, the middle shows the controls */
+const st = $('stage'); let down = null, pinch = null, wheelAt = 0;
+st.addEventListener('pointerdown', e => {
+  if (e.button) return; down = { x: e.clientX, y: e.clientY, l: st.scrollLeft, t: st.scrollTop, mouse: e.pointerType === 'mouse', far: false };
+});
+addEventListener('pointermove', e => {
+  if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  if (Math.hypot(dx, dy) > 8) down.far = true;
+  if (down.mouse && down.far) { st.classList.add('drag'); st.scrollLeft = down.l - dx; st.scrollTop = down.t - dy; }
+});
+addEventListener('pointerup', () => { st.classList.remove('drag'); });
+st.addEventListener('click', e => {
+  const far = down?.far; down = null; if (far || !book) return;
+  if (!$('opts').hidden) return options(false);
+  const x = e.clientX / st.clientWidth;
+  if (prefs.layout === 'scroll' || (x > .3 && x < .7)) chrome(); else side(x < .5 ? -1 : 1);
+});
+const gap = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+let swipe = null;
+st.addEventListener('touchstart', e => {
+  if (e.touches.length === 2) { pinch = { d: gap(e.touches), z: zoom }; swipe = null; }
+  else if (e.touches.length === 1) swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+}, { passive: true });
+st.addEventListener('touchmove', e => {
+  if (!pinch || e.touches.length !== 2) return; e.preventDefault(); if (down) down.far = true;
+  setZoom(pinch.z * gap(e.touches) / pinch.d, (e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2);
+}, { passive: false });
+st.addEventListener('touchend', e => {
+  if (pinch) { if (!e.touches.length) pinch = null; return; }
+  const t = e.changedTouches[0]; if (!swipe || !book || prefs.layout === 'scroll' || st.scrollWidth > st.clientWidth + 4) return;
+  const dx = t.clientX - swipe.x, dy = t.clientY - swipe.y; swipe = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) side(dx < 0 ? 1 : -1);
+});
+st.addEventListener('wheel', e => {
+  if (!book) return;
+  if (e.ctrlKey || e.metaKey) { e.preventDefault(); return setZoom(zoom * Math.exp(-e.deltaY * .003), e.clientX, e.clientY); }
+  if (prefs.layout === 'scroll' || Math.abs(e.deltaY) < 8) return;
+  const edge = e.deltaY > 0 ? st.scrollTop + st.clientHeight >= st.scrollHeight - 2 : st.scrollTop <= 1;
+  if (!edge) { wheelAt = e.timeStamp; return; }
+  if (e.timeStamp - wheelAt > 350) { wheelAt = e.timeStamp; step(e.deltaY > 0 ? 1 : -1); }
+}, { passive: false });
+addEventListener('resize', () => { if (book) prefs.layout === 'scroll' ? stripWidth() : size(); });
+
+addEventListener('keydown', e => {
+  if (!book || $('dlg').open || e.ctrlKey || e.metaKey || e.altKey) return;
+  const inUi = e.target.closest?.('button,input'), k = e.key.toLowerCase();
+  if (inUi && (k === ' ' || k === 'enter' || (e.target.id === 'slider' && /arrow|home|end|page/.test(k)))) return;
+  const read = d => { // move down the page first, then on
+    const v = st.scrollTop; st.scrollTop += d * st.clientHeight * .85;
+    if (Math.abs(st.scrollTop - v) < 2) step(d);
+  };
+  const act = { arrowright: () => side(1), arrowleft: () => side(-1), arrowdown: () => { st.scrollTop += 90; }, arrowup: () => { st.scrollTop -= 90; },
+    ' ': () => read(e.shiftKey ? -1 : 1), pagedown: () => read(1), pageup: () => read(-1), home: () => prefs.layout === 'scroll' ? jump(0) : show(0), end: () => prefs.layout === 'scroll' ? jump(book.count - 1) : show(book.count - 1),
+    1: () => set('layout', 'one'), 2: () => set('layout', 'two'), 3: () => set('layout', 'scroll'), w: () => set('fit', prefs.fit === 'width' ? 'page' : 'width'),
+    '+': () => setZoom(zoom * 1.25), '=': () => setZoom(zoom * 1.25), '-': () => setZoom(zoom / 1.25), 0: () => setZoom(1), m: () => set('dir', book.rec.dir === 'rtl' ? 'ltr' : 'rtl'), f: fullscreen,
+    escape: () => $('opts').hidden ? goHome() : options(false) }[k];
+  if (act) { e.preventDefault(); act(); }
+});
+
+/* ---------- home ---------- */
+const drawShelf = async () => {
+  let list = (await allBooks()).sort((a, b) => b.at - a.at);
+  if (!list.some(b => b.id === 'sample')) list.push({ id: 'sample', title: SAMPLE.title, page: 0, count: SAMPLE.pages.length });
+  $('shelf').replaceChildren(...list.map(b => {
+    const li = document.createElement('li'), el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x) n.textContent = x; return n; };
+    const cover = el('button', 'cover'); cover.setAttribute('aria-label', 'Read ' + b.title);
+    const src = b.cover || (b.id === 'sample' && covers[0]); if (src) { const im = el('img'); im.src = src; im.alt = ''; cover.append(im); } else cover.textContent = b.title;
+    cover.onclick = async () => {
+      if (b.id === 'sample') return openSample();
+      if (b.kept) { const f = await store('files', 'readonly', s => s.get(b.id)).catch(() => null); if (f) return openFile(f instanceof File ? f : new File([f], b.id.replace(/\|\d+$/, ''))); }
+      if (await ask({ title: 'Pick the file again', text: 'Browsers can’t reopen a file by themselves. Choose ' + b.id.replace(/\|\d+$/, '') + ' and you’ll be back on page ' + (b.page + 1) + '. To skip this next time, use “Keep a copy on my shelf” in the reading options.', ok: 'Choose file', cancel: true })) $('file').click();
+    };
+    const bar = el('div', 'bar'), u = el('u'); u.style.width = (b.done ? 100 : b.page / b.count * 100) + '%'; bar.append(u);
+    li.append(cover, bar, el('b', '', b.title), el('i', '', (b.id === 'sample' ? 'Sample, ' : '') + (b.done ? 'finished' : b.page ? 'page ' + (b.page + 1) + ' of ' + b.count : b.count + ' pages') + (b.kept ? ', copy kept' : '')));
+    if (b.id !== 'sample') {
+      const a = el('div', 'acts'), x = el('button', '', 'Remove'); x.setAttribute('aria-label', 'Remove ' + b.title + ' from the shelf');
+      x.onclick = async () => {
+        if (!await ask({ title: 'Remove from shelf?', text: b.title + ' and your place in it will be forgotten here. The original file on your device is not touched.', ok: 'Remove', cancel: true })) return;
+        memory.delete(b.id); try { await store('books', 'readwrite', s => s.delete(b.id)); await store('files', 'readwrite', s => s.delete(b.id)); } catch (e) {} drawShelf();
+      };
+      a.append(x); li.append(a);
+    }
+    return li;
+  }));
+};
+const covers = [0, 2, 1].map(i => URL.createObjectURL(SAMPLE.pages[i]));
+$('fan').append(...[covers[1], covers[2], covers[0]].map(u => { const i = new Image(); i.src = u; i.alt = ''; return i; }));
+$('fan').onclick = openSample; $('pick').onclick = () => $('file').click();
+$('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; openFile(f); };
+
+let over;
+addEventListener('dragover', e => { if (![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); $('drop').hidden = false; clearTimeout(over); over = setTimeout(() => { $('drop').hidden = true; }, 200); });
+addEventListener('drop', e => { e.preventDefault(); $('drop').hidden = true; openFile(e.dataTransfer.files[0]); });
+addEventListener('visibilitychange', () => { if (document.hidden && book) putBook(book.rec); });
+drawShelf();
+
+/* Offered only inside the Claude desktop app */
+window.claude?.use?.('desktop').then(async d => {
+  if (await d?.install?.state() !== 'available') return;
+  $('install').hidden = false; $('install').onclick = () => d.install.request();
+}).catch(() => {});
+}
+</script>
+</body>
+</html>
