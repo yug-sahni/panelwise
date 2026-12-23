@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Panelwise comic reader</title>
-<meta name="claude:search" content="A comic book reader for CBR, CBZ and CBT files, like CDisplay or YACReader in a browser. Open or drop a comic to read it by single page, two-page spread or vertical scroll, left to right or right to left for manga, with zoom, fullscreen, keyboard shortcuts and a shelf that remembers your page. Files stay on the device. Bright yellow comic-style home screen with a dark reading view.">
+<meta name="claude:search" content="A comic book reader for CBR, CBZ, CB7, CBT, PDF and picture EPUB files, like CDisplay or YACReader in a browser. Open or drop a comic to read it by single page, two-page spread or vertical scroll, left to right or right to left for manga, with zoom, fullscreen, keyboard shortcuts and a shelf that remembers your page. Files stay on the device. Bright yellow comic-style home screen with a dark reading view.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="logo.svg">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@400;500;700&display=swap">
@@ -48,7 +48,7 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stro
       <h1>Panelwise</h1>
       <p>Drop a comic anywhere on this page, or pick one from your device. It opens here and is never uploaded.</p>
       <button class="big" id="pick">Open a comic</button>
-      <small>Reads CBR, CBZ and CBT, including very large files.</small>
+      <small>Reads CBR, CBZ, CB7, CBT, PDF and picture EPUBs, or a set or folder of images.</small>
     </div>
     <button class="fan" id="fan" aria-label="Read the sample comic"></button>
   </section>
@@ -137,7 +137,7 @@ dialog .row{display:flex;gap:10px;justify-content:flex-end}dialog .row button{pa
 <div id="drop" hidden>Drop it to read it</div>
 <dialog id="dlg"><form method="dialog"><h2 id="dt"></h2><p id="dp"></p><input id="dpw" type="password" aria-label="Archive password" autocomplete="off"><div class="row"><button value="no" id="dno">Cancel</button><button value="ok" class="go" id="dok">OK</button></div></form></dialog>
 <!-- No accept list: phones grey out .cbr files when one is set. -->
-<input type="file" id="file" hidden>
+<input type="file" id="file" multiple hidden>
 
 <script src="sample.js"></script>
 <script src="worker.js" defer></script>
@@ -169,7 +169,7 @@ const store = async (name, mode, act) => {
     tx.oncomplete = () => ok(q.result); tx.onerror = tx.onabort = () => no(tx.error || q.error);
   });
 };
-const putBook = async b => { memory.set(b.id, b); try { await store('books', 'readwrite', s => s.put(b)); } catch (e) {} };
+const putBook = async b => { if (b.loose) return; memory.set(b.id, b); try { await store('books', 'readwrite', s => s.put(b)); } catch (e) {} };
 const allBooks = async () => { try { return await store('books', 'readonly', s => s.getAll()); } catch (e) { return [...memory.values()]; } };
 
 /* ---------- dialog ---------- */
@@ -187,51 +187,119 @@ let book = null, page = 0, shown = 1, zoom = 1, turn = 0, fitted = 1;
 const KEEP = 8; // pages held decoded on each side
 
 const scripts = new Promise(ok => document.readyState === 'complete' ? ok() : addEventListener('load', ok));
-let workerUrl;
-const connect = async () => {
+// Fetched only when a file needs them. Script tags also work from a folder, where fetch() doesn't.
+const lib = src => lib[src] ||= new Promise((ok, no) => {
+  const s = document.createElement('script'); s.src = src; s.onload = ok;
+  s.onerror = () => { lib[src] = null; no({ message: 'Part of the app (' + src + ') could not load. Check your connection, or if you downloaded the app, extract the whole zip.' }); };
+  document.head.append(s);
+});
+const workerFrom = (...parts) => {
+  const url = URL.createObjectURL(new Blob([parts.join('\n')], { type: 'text/javascript' })), w = new Worker(url);
+  setTimeout(() => URL.revokeObjectURL(url), 30000); return w;
+};
+const connect = async is7z => {
   await scripts;
   if (!self.panelwiseWorker || !self.panelwiseUnrar || !self.UNRAR_WASM) throw { message: 'Part of the app is missing. If you downloaded it, extract the whole zip and open index.html from that folder.' };
-  workerUrl ||= URL.createObjectURL(new Blob([panelwiseUnrar + '\n' + panelwiseWorker + '\npanelwiseWorker();'], { type: 'text/javascript' }));
-  const w = new Worker(workerUrl), wait = new Map(); let n = 0;
+  if (is7z) await Promise.all([lib('7z.js'), lib('7z-wasm.js')]);
+  const w = workerFrom(panelwiseUnrar, is7z ? panelwise7z : '', panelwiseWorker, 'panelwiseWorker();'), wait = new Map(); let n = 0;
   w.onmessage = ({ data }) => { const p = wait.get(data.id); wait.delete(data.id); data.error ? p.no(data.error) : p.ok(data.value); };
   w.onerror = () => { for (const p of wait.values()) p.no({ message: 'The archive reader could not start. Reload the page and try again.' }); wait.clear(); };
   return { call: m => new Promise((ok, no) => { wait.set(++n, { ok, no }); w.postMessage({ ...m, id: n }); }), end: () => w.terminate() };
 };
 
+/* PDF pages are drawn to pictures one at a time. PDF.js reads the file in slices
+   and never runs scripts that a PDF contains. */
+const openPdf = async (file, password) => {
+  await Promise.all([lib('pdf.js'), lib('pdf-worker.js')]);
+  const port = workerFrom(panelwisePdfWorker, 'panelwisePdfWorker();'), worker = new pdfjsLib.PDFWorker({ port });
+  const range = new pdfjsLib.PDFDataRangeTransport(file.size, null);
+  range.requestDataRange = (a, b) => file.slice(a, b).arrayBuffer().then(x => range.onDataRange(a, new Uint8Array(x)));
+  const end = () => { worker.destroy(); port.terminate(); };
+  try {
+    const doc = await pdfjsLib.getDocument({ range, worker, password: password || undefined, rangeChunkSize: 262144, disableAutoFetch: true, disableStream: true, isEvalSupported: false, enableXfa: false, verbosity: 0 }).promise;
+    const prefs = await doc.getViewerPreferences().catch(() => null);
+    return { count: doc.numPages, manga: prefs?.Direction === 'R2L', others: [], end, get: async i => {
+      const p = await doc.getPage(i + 1), one = p.getViewport({ scale: 1 });
+      const viewport = p.getViewport({ scale: Math.sqrt(5e6 / (one.width * one.height)) }); // about 5 megapixels a page
+      const c = document.createElement('canvas'); c.width = Math.round(viewport.width); c.height = Math.round(viewport.height);
+      await p.render({ canvasContext: c.getContext('2d', { alpha: false }), viewport }).promise; p.cleanup();
+      const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .92)); c.width = c.height = 0;
+      if (!blob) throw new Error('blank'); return blob;
+    } };
+  } catch (e) {
+    end();
+    if (e.name === 'PasswordException') throw { code: 'password', message: password ? 'That password did not work.' : 'This PDF needs a password.' };
+    if (e.name) throw { code: 'damaged', message: 'This PDF is damaged or incomplete.' };
+    throw e;
+  }
+};
+
+const PIC = /\.(jpe?g|jpe|jfif|png|webp|gif|avif|bmp)$/i, COMIC = /\.(cb[rz7t]|rar|zip|7z|tar|(tar\.)?gz|tgz|pdf|epub)$/i;
+const openFiles = list => {
+  const files = [...list], comic = files.find(f => COMIC.test(f.name)), pics = files.filter(f => PIC.test(f.name) && !f.name.startsWith('.'));
+  if (comic || !pics.length) return openFile(comic || files[0]);
+  const path = f => f.webkitRelativePath || f.path_ || f.name, by = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+  pics.sort((a, b) => by.compare(path(a), path(b)));
+  opening++; shut(); $('reader').hidden = false; $('home').hidden = true;
+  begin({ id: 'pictures', loose: true, title: path(pics[0]).includes('/') ? path(pics[0]).split('/')[0] : pics.length > 1 ? pics.length + ' pictures' : pics[0].name, others: [], count: pics.length, end() {}, get: async i => pics[i] });
+};
+/* Dropped folders are read through, so an unpacked comic can be dropped as it is. */
+const dropped = async items => {
+  const out = [], walk = async (e, at) => {
+    if (e.isFile) { const f = await new Promise((ok, no) => e.file(ok, no)); f.path_ = at + f.name; out.push(f); return; }
+    const r = e.createReader();
+    for (;;) { const some = await new Promise((ok, no) => r.readEntries(ok, no)); if (!some.length) break; for (const x of some) await walk(x, at + e.name + '/'); }
+  };
+  for (const e of items) await walk(e, '');
+  return out;
+};
+
+let opening = 0; // a newer file replaces one that is still opening
 const openFile = async file => {
   if (!file) return;
+  const my = ++opening, late = () => my !== opening;
   shut(); $('reader').hidden = false; $('home').hidden = true; busy('Opening ' + file.name); $('name').textContent = file.name;
   let password = '';
   for (;;) {
     let w;
     try {
-      w = await connect();
-      const got = await w.call({ op: 'open', file, password, wasm: UNRAR_WASM });
+      const head = String.fromCharCode(...new Uint8Array(await file.slice(0, 1024).arrayBuffer()));
+      if (late()) return;
+      if (head.includes('%PDF-')) {
+        const pdf = await openPdf(file, password);
+        if (late()) return pdf.end();
+        return await begin({ ...pdf, id: file.name + '|' + file.size, title: file.name.replace(COMIC, '').replace(/_/g, ' '), file });
+      }
+      const is7z = head.startsWith('7z\xbc\xaf'); if (is7z) busy('Unpacking ' + file.name);
+      w = await connect(is7z);
+      const got = await w.call({ op: 'open', file, password, wasm: UNRAR_WASM, wasm7z: is7z ? SEVENZIP_WASM : '' });
+      if (late()) return w.end();
       const xml = got.xml ? new DOMParser().parseFromString(got.xml, 'text/xml') : null;
       const tag = t => xml?.querySelector(t)?.textContent.trim() || '';
-      const name = file.name.replace(/\.(cb[rzt]|rar|zip|tar)$/i, '').replace(/_/g, ' ');
-      const title = tag('Series') ? tag('Series') + (tag('Number') ? ' #' + tag('Number') : '') : name;
+      const name = file.name.replace(COMIC, '').replace(/_/g, ' ');
+      const title = tag('Series') ? tag('Series') + (tag('Number') ? ' #' + tag('Number') : '') : got.title || name;
       return await begin({ id: file.name + '|' + file.size, title, file, others: got.others.filter(o => !/^ComicInfo\.xml$/i.test(o)), multi: got.multi,
-        count: got.pages.length, manga: tag('Manga') === 'YesAndRightToLeft', end: w.end,
+        count: got.pages.length, manga: got.manga || tag('Manga') === 'YesAndRightToLeft', end: w.end,
         get: i => w.call({ op: 'page', entry: got.pages[i].e, name: got.pages[i].name }) });
     } catch (e) {
-      w?.end();
+      w?.end(); if (late()) return;
       if (e.code === 'password') {
         busy(''); const p = await ask({ title: password ? 'Try again' : 'Password needed', text: e.message, ok: 'Open', cancel: true, password: true });
         if (p) { password = p; busy('Opening ' + file.name); continue; }
       } else { busy(''); await ask({ title: 'This file didn’t open', text: file.name + ': ' + (e.message || e) }); }
-      return goHome();
+      return late() || goHome();
     }
   }
 };
 const openSample = () => {
+  opening++;
   shut(); $('reader').hidden = false; $('home').hidden = true;
   begin({ id: 'sample', title: SAMPLE.title, others: [], count: SAMPLE.pages.length, end() {}, get: async i => SAMPLE.pages[i] });
 };
 
 const begin = async b => {
   const old = (await allBooks()).find(x => x.id === b.id) || {};
-  book = b; b.cache = new Map(); b.rec = { ...old, id: b.id, title: b.title, count: b.count, dir: old.dir || (b.manga ? 'rtl' : 'ltr'), page: clamp(old.page || 0, 0, b.count - 1), at: Date.now() };
+  book = b; b.cache = new Map(); b.rec = { ...old, id: b.id, loose: b.loose, title: b.title, count: b.count, dir: old.dir || (b.manga ? 'rtl' : 'ltr'), page: clamp(old.page || 0, 0, b.count - 1), at: Date.now() };
   page = b.rec.page; zoom = 1;
   $('name').textContent = b.title; $('slider').max = b.count;
   $('keep').hidden = !b.file;
@@ -258,7 +326,7 @@ const shut = () => {
   putBook(book.rec); book.end(); for (const p of book.cache.values()) p.then(x => x.url && URL.revokeObjectURL(x.url));
   book = null; turn++; seen?.disconnect(); $('spread').replaceChildren(); $('strip').replaceChildren();
 };
-const goHome = () => { shut(); busy(''); $('opts').hidden = true; if (document.fullscreenElement) document.exitFullscreen(); $('reader').hidden = true; $('home').hidden = false; drawShelf(); };
+const goHome = () => { opening++; shut(); busy(''); $('opts').hidden = true; if (document.fullscreenElement) document.exitFullscreen(); $('reader').hidden = true; $('home').hidden = false; drawShelf(); };
 
 /* A page, decoded and measured. Failures become a note in the page's place. */
 const load = (i, b = book) => {
@@ -494,11 +562,15 @@ const drawShelf = async () => {
 const covers = [0, 2, 1].map(i => URL.createObjectURL(SAMPLE.pages[i]));
 $('fan').append(...[covers[1], covers[2], covers[0]].map(u => { const i = new Image(); i.src = u; i.alt = ''; return i; }));
 $('fan').onclick = openSample; $('pick').onclick = () => $('file').click();
-$('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; openFile(f); };
+$('file').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) openFiles(f); };
 
 let over;
 addEventListener('dragover', e => { if (![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); $('drop').hidden = false; clearTimeout(over); over = setTimeout(() => { $('drop').hidden = true; }, 200); });
-addEventListener('drop', e => { e.preventDefault(); $('drop').hidden = true; openFile(e.dataTransfer.files[0]); });
+addEventListener('drop', e => { e.preventDefault(); $('drop').hidden = true;
+  const files = [...e.dataTransfer.files], items = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean); // read now: both empty after this event
+  if (items.some(i => i.isDirectory)) dropped(items).then(f => openFiles(f)).catch(() => ask({ title: 'This folder didn’t open', text: 'Try selecting the pictures inside it instead.' }));
+  else if (files.length) openFiles(files);
+});
 addEventListener('visibilitychange', () => { if (document.hidden && book) putBook(book.rec); });
 drawShelf();
 

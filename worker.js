@@ -6,8 +6,8 @@
 function panelwiseWorker() {
 'use strict';
 
-const IMG = /\.(jpe?g|png|webp|gif|avif|bmp)$/i;
-const TYPES = { jpg: 'jpeg', jpeg: 'jpeg', png: 'png', webp: 'webp', gif: 'gif', avif: 'avif', bmp: 'bmp' };
+const IMG = /\.(jpe?g|jpe|jfif|png|webp|gif|avif|bmp)$/i;
+const TYPES = { png: 'png', webp: 'webp', gif: 'gif', avif: 'avif', bmp: 'bmp' };
 const mime = n => 'image/' + (TYPES[n.split('.').pop().toLowerCase()] || 'jpeg');
 const base = n => n.split(/[\\/]/).pop();
 const isJunk = n => /(^|[\\/])(__MACOSX[\\/]|\.|Thumbs\.db$|desktop\.ini$)/i.test(n);
@@ -54,7 +54,7 @@ async function openZip(file) {
     entries,
     async read(i) {
       const h = entries[i];
-      if (h.locked) throw fail('locked', 'This CBZ is password protected, which Panelwise can only open for CBR files.');
+      if (h.locked) throw fail('locked', 'This file is password protected. Panelwise can only open passwords on CBR, CB7 and PDF files.');
       const l = await bytes(h.at, h.at + 30);
       const from = h.at + 30 + l.getUint16(26, true) + l.getUint16(28, true);
       const raw = file.slice(from, from + h.packed);
@@ -172,8 +172,88 @@ async function openRar(file, password, wasm) {
   };
 }
 
+/* ---------- 7z (.cb7), through 7-Zip ---------- */
+// 7z files usually pack every page into one block, so all the pictures are
+// unpacked once and then handed out.
+async function open7z(file, password, wasm) {
+  let log = [];
+  // The file list sits at the end. When it is encrypted itself, it names the
+  // AES coder, and 7-Zip then stops without saying why.
+  const v = new DataView(await file.slice(0, 32).arrayBuffer());
+  const from = 32 + Number(v.getBigUint64(12, true)), size = Number(v.getBigUint64(20, true));
+  if (from + size > file.size) throw fail('damaged', 'This file is incomplete. The download may have stopped early.');
+  const list = String.fromCharCode(...new Uint8Array(await file.slice(from, from + Math.min(size, 4096)).arrayBuffer()));
+  const hidden = list[0] === '\x17' && list.includes('\x06\xf1\x07\x01');
+  if (hidden && !password) throw fail('password', 'This comic needs a password.');
+  const zip = await panelwise7z()({ wasmBinary: Uint8Array.from(atob(wasm), c => c.charCodeAt(0)), print: l => log.push(l), printErr: l => log.push(l) });
+  const run = (...args) => {
+    log = []; let code;
+    try { code = zip.callMain(args); } catch (e) { code = typeof e === 'number' ? (hidden ? -1 : 2) : e.status ?? 8; }
+    const text = log.join('\n');
+    if (code === -1 || /wrong password|encrypted archive/i.test(text)) throw fail('password', password ? 'That password did not work.' : 'This comic needs a password.');
+    if (code === 8 || /can't allocate|not enough memory|no space left/i.test(text)) throw fail('memory', 'There was not enough memory to unpack this comic.');
+    if (code > 1) throw fail('damaged', 'This 7z archive is damaged or incomplete.');
+    return text;
+  };
+  const FS = zip.FS, pass = '-p' + (password || '');
+  FS.mkdir('/in'); FS.mkdir('/out');
+  FS.mount(zip.WORKERFS, { blobs: [{ name: 'comic.7z', data: file }] }, '/in');
+  const entries = run('l', '-slt', '-ba', '-bsp0', pass, '/in/comic.7z').split(/\n(?=Path = )/).map(t => {
+    const get = k => (t.match(new RegExp('^' + k + ' = (.*)$', 'm')) || [])[1] || '';
+    return { name: get('Path'), size: +get('Size') || 0, dir: /^D/.test(get('Attributes')) };
+  }).filter(e => e.name);
+  run('x', '-y', '-bsp0', '-ssc-', pass, '-o/out', '/in/comic.7z', '-r', ...['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'webp', 'gif', 'avif', 'bmp', 'xml'].map(x => '*.' + x));
+  return {
+    entries,
+    async read(i) {
+      const e = entries[i];
+      if (!e.blob) {
+        const path = '/out/' + e.name;
+        try { e.blob = new Blob([FS.readFile(path)]); } catch (x) { throw fail('damaged', 'This page could not be unpacked.'); }
+        FS.unlink(path);
+      }
+      return e.blob;
+    }
+  };
+}
+
+/* ---------- EPUB: a ZIP of web pages, usable when each page holds a picture ---------- */
+async function epubPages(zip) {
+  const find = n => zip.entries.findIndex(e => e.name === n);
+  const text = async i => (await zip.read(i)).text();
+  const plain = s => s.replace(/&amp;/g, '&');
+  const attr = (tag, k) => plain((tag.match(new RegExp('(?:^|\\s)' + k + '\\s*=\\s*["\']([^"\']*)', 'i')) || [])[1] || '');
+  const join = (from, to) => {
+    const out = from.split('/').slice(0, -1);
+    let path = to.split('#')[0]; try { path = decodeURIComponent(path); } catch (e) { /* keep as written */ }
+    for (const p of path.split('/')) p === '..' ? out.pop() : p && p !== '.' && out.push(p);
+    return out.join('/');
+  };
+  const box = find('META-INF/container.xml');
+  if (box < 0) return null;
+  const root = attr((await text(box)).match(/<(?:\w+:)?rootfile\s[^>]*>/i)?.[0] || '', 'full-path'), opfAt = find(root);
+  if (opfAt < 0) throw fail('damaged', 'This EPUB is damaged.');
+  const opf = await text(opfAt), items = new Map();
+  for (const [t] of opf.matchAll(/<(?:\w+:)?item\s[^>]*>/gi)) items.set(attr(t, 'id'), join(root, attr(t, 'href')));
+  const spine = [...opf.matchAll(/<(?:\w+:)?itemref\s[^>]*>/gi)].map(([t]) => items.get(attr(t, 'idref'))).filter(Boolean);
+  const pages = []; let words = 0;
+  for (const doc of spine) {
+    if (IMG.test(doc)) { if (find(doc) >= 0) pages.push(find(doc)); continue; }
+    const at = find(doc); if (at < 0) continue;
+    const html = await text(at);
+    words += html.replace(/<(head|style|script)[\s\S]*?<\/\1>/gi, '').replace(/<[^>]*>/g, ' ').split(/\s+/).length;
+    for (const [t] of html.matchAll(/<(?:\w+:)?(?:img|image)\s[^>]*>/gi)) {
+      const i = find(join(doc, attr(t, 'src') || attr(t, 'xlink:href') || attr(t, 'href')));
+      if (i >= 0 && IMG.test(zip.entries[i].name) && pages.at(-1) !== i) pages.push(i);
+    }
+  }
+  if (!pages.length || pages.length < spine.length / 2 || words > 150 * pages.length) throw fail('type', 'This EPUB is a text book, not a comic. Panelwise only shows EPUBs made of pictures.');
+  const tag = k => plain((opf.match(new RegExp('<dc:' + k + '[^>]*>([^<]*)', 'i')) || [])[1] || '').trim();
+  return { pages, title: tag('title'), manga: /page-progression-direction\s*=\s*["']rtl/i.test(opf) };
+}
+
 /* ---------- messages ---------- */
-async function open({ file, password, wasm }) {
+async function open({ file, password, wasm, wasm7z }) {
   const b = new Uint8Array(await file.slice(0, 264).arrayBuffer());
   const s = String.fromCharCode(...b);
   if (!file.size) throw fail('damaged', 'This file is empty.');
@@ -181,9 +261,15 @@ async function open({ file, password, wasm }) {
   else if (s.startsWith('PK')) book = await openZip(file);
   else if (s.slice(257, 262) === 'ustar') book = await openTar(file);
   else if (s.startsWith('MZ')) throw fail('program', 'This is a Windows program, not a comic. Don’t run it. Scan it or delete it.');
-  else if (s.startsWith('%PDF')) throw fail('type', 'This is a PDF. Any browser can open it directly.');
-  else if (s.startsWith('7z')) throw fail('type', 'This is a 7-Zip archive (CB7). Extract it and re-save it as a CBZ to read it here.');
-  else throw fail('type', 'This isn’t a CBR, CBZ or CBT comic.');
+  else if (s.startsWith('7z\xbc\xaf\x27\x1c')) book = await open7z(file, password, wasm7z);
+  else if (s.startsWith('\x1f\x8b')) book = await openTar(await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).blob());
+  else throw fail('type', 'This isn’t a kind of file Panelwise can read. It opens CBR, CBZ, CB7, CBT, PDF, picture EPUBs and images.');
+
+  if (s.startsWith('PK')) {
+    const epub = await epubPages(book);
+    if (epub) return { ...epub, xml: '', multi: false, pages: epub.pages.map(e => ({ e, name: book.entries[e].name })),
+      others: book.entries.filter(e => !e.dir && /\.(exe|scr|bat|cmd|com|msi|dll|vbs|lnk|ps1|jar|apk)$/i.test(e.name)).map(e => base(e.name)) };
+  }
 
   const pages = [], others = [];
   let info = -1;
