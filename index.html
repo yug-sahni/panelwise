@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Panelwise comic reader</title>
-<meta name="claude:search" content="A comic book reader for CBR, CBZ, CB7, CBT, PDF and picture EPUB files, like CDisplay or YACReader in a browser. Open or drop a comic to read it by single page, two-page spread or vertical scroll, left to right or right to left for manga, with zoom, fullscreen, keyboard shortcuts and a shelf that remembers your page. Files stay on the device. Bright yellow comic-style home screen with a dark reading view.">
+<meta name="claude:search" content="A comic book reader for CBR, CBZ, CB7, CBT, PDF and picture EPUB files, like CDisplay or YACReader in a browser. Open or drop a comic to read it by single page, two-page spread or vertical scroll, left to right or right to left for manga, with zoom, fullscreen, keyboard shortcuts and bookmarks with notes, and a searchable, sortable shelf that remembers your page. Files stay on the device. Bright yellow comic-style home screen with a dark reading view.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="logo.svg">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@400;500;700&display=swap">
@@ -54,6 +54,10 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stro
   </section>
 <style>
 .shelfhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 24px;border-top:4px solid var(--line);padding-top:22px}
+.find{display:flex;flex-wrap:wrap;gap:12px;padding-top:18px}
+.find input,.find select{height:46px;font-size:16px;background:var(--card);color:var(--ink);border:3px solid var(--line);border-radius:10px;padding:0 14px}
+.find input{flex:1 1 220px}.find input::placeholder{color:inherit;opacity:.7}.find label{display:flex;align-items:center;gap:8px;flex:0 1 auto}
+#none{padding:28px 0 48px;margin:0 auto}#none button{font-weight:700;text-decoration:underline;text-underline-offset:3px;padding:0 4px}
 .shelfhead h2{font-size:26px}.shelfhead span{font-size:14px}
 #shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:24px 20px;padding:20px 0 40px;list-style:none;margin:0 auto}
 #shelf li{display:flex;flex-direction:column}
@@ -69,8 +73,11 @@ kbd{font:700 13px Rubik,sans-serif;background:var(--card);border-radius:5px;padd
 @media(max-width:420px){#shelf{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
   <div class="shelfhead"><h2>Your shelf</h2><span>Kept in this browser, on this device only</span></div>
+  <div class="find" id="find"><input type="search" id="search" placeholder="Search your shelf" aria-label="Search your shelf" autocomplete="off">
+    <label for="sort">Sort by <select id="sort"><option value="read">Last read</option><option value="added">Recently added</option><option value="az">Name, A to Z</option><option value="za">Name, Z to A</option><option value="most">Closest to finished</option></select></label></div>
   <ul id="shelf"></ul>
-  <div class="keys"><span><kbd>←</kbd><kbd>→</kbd> turn page</span><span><kbd>Space</kbd> read on</span><span><kbd>1</kbd> one page</span><span><kbd>2</kbd> two pages</span><span><kbd>3</kbd> scroll</span><span><kbd>W</kbd> fit width</span><span><kbd>+</kbd><kbd>−</kbd><kbd>0</kbd> zoom</span><span><kbd>M</kbd> manga order</span><span><kbd>F</kbd> fullscreen</span><span><kbd>Esc</kbd> close</span></div>
+  <p id="none" role="status" hidden><span id="nonet"></span> <button id="clear">Clear search</button></p>
+  <div class="keys"><span><kbd>←</kbd><kbd>→</kbd> turn page</span><span><kbd>Space</kbd> read on</span><span><kbd>1</kbd> one page</span><span><kbd>2</kbd> two pages</span><span><kbd>3</kbd> scroll</span><span><kbd>W</kbd> fit width</span><span><kbd>+</kbd><kbd>−</kbd><kbd>0</kbd> zoom</span><span><kbd>M</kbd> manga order</span><span><kbd>B</kbd> bookmark</span><span><kbd>/</kbd> search shelf</span><span><kbd>F</kbd> fullscreen</span><span><kbd>Esc</kbd> close</span></div>
 </main>
 
 <section id="reader" hidden aria-label="Comic reader">
@@ -89,13 +96,22 @@ kbd{font:700 13px Rubik,sans-serif;background:var(--card);border-radius:5px;padd
 #reader.quiet #bartop{transform:translateY(-101%)}#reader.quiet #barbot{transform:translateY(101%)}
 #reader.quiet .chrome{visibility:hidden;transition:transform .2s,visibility 0s .2s}
 #name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
-#slider{flex:1;height:44px;accent-color:#ffd21f;margin:0 6px}
+#track{flex:1;position:relative;margin:0 6px;height:44px}#slider{width:100%;height:44px;accent-color:#ffd21f;margin:0;display:block}
+#ticks i{position:absolute;top:3px;width:8px;height:11px;margin-left:-4px;background:#ff6a5c;clip-path:polygon(0 0,100% 0,100% 100%,50% 70%,0 100%);pointer-events:none}
+#mark[aria-pressed=true] svg{fill:#ff6a5c;stroke:#ff6a5c}
 #count{font-variant-numeric:tabular-nums;font-size:15px;white-space:nowrap}
 #zoomv{font-size:14px;font-variant-numeric:tabular-nums}
 @media(max-width:560px){.wide{display:none!important}}
-#opts{position:absolute;z-index:3;top:calc(56px + env(safe-area-inset-top));right:8px;width:min(330px,calc(100% - 16px));max-height:calc(100% - 120px);overflow:auto;background:#2a2731;border-radius:12px;padding:16px;box-shadow:0 12px 40px #000a}
+#opts,#marks{position:absolute;z-index:3;top:calc(56px + env(safe-area-inset-top));right:8px;width:min(330px,calc(100% - 16px));max-height:calc(100% - 120px);overflow:auto;background:#2a2731;border-radius:12px;padding:16px;box-shadow:0 12px 40px #000a}
 fieldset{border:0;padding:0;margin:0 0 16px}legend{font-weight:500;padding:0;margin-bottom:6px}
 .seg{display:flex;gap:4px}.seg button{flex:1;background:#3a3643;font-size:15px;padding:0 6px}.seg button[aria-pressed=true]{background:#ffd21f;color:#1a1330;font-weight:700}
+#marks h2{font:500 17px Rubik,system-ui,sans-serif;margin-bottom:10px}#marks p{margin:0;color:#d6cfc2}
+#marks ul{list-style:none;margin:0;padding:0}#marks li{display:grid;grid-template-columns:52px minmax(0,1fr) 44px;gap:4px 12px;align-items:center;padding:8px 0;border-top:1px solid #ffffff22}
+#marks .go{grid-row:span 2;padding:0;width:52px;height:74px;border-radius:4px;overflow:hidden;background:#3a3643}#marks .go img{width:100%;height:100%;object-fit:cover;display:block}
+#marks .pg{text-align:left;font-weight:700;padding:0;min-height:30px}#marks .del{grid-row:1/span 2;grid-column:3;display:grid;place-items:center;padding:0}
+#marks input{grid-column:2;height:38px;font-size:16px;width:100%;border:0;border-bottom:2px solid #ffffff44;background:none;padding:0}
+#toast{position:absolute;z-index:4;left:50%;transform:translateX(-50%);bottom:calc(66px + env(safe-area-inset-bottom));width:max-content;max-width:calc(100% - 24px);background:#ffd21f;color:#1a1330;border-radius:10px;padding:4px 8px 4px 16px;display:flex;align-items:center;gap:10px}
+#toast button{font-weight:700;text-decoration:underline;text-underline-offset:3px;padding:0 8px;flex:none}
 #opts .full{width:100%;background:#3a3643}
 #extra{margin:14px 0 0;font-size:14px;overflow-wrap:anywhere;user-select:text}
 #busy{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;pointer-events:none;z-index:1}
@@ -107,6 +123,8 @@ fieldset{border:0;padding:0;margin:0 0 16px}legend{font-weight:500;padding:0;mar
     <button id="close" aria-label="Close comic"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <span id="name"></span>
     <button id="full" class="wide" aria-label="Fullscreen"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+    <button id="mark" aria-label="Bookmark this page" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></svg></button>
+    <button id="list" aria-label="Bookmarks" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h9M3 12h9M3 18h6M16 5h5v10l-2.500-2-2.500 2z"/></svg></button>
     <button id="gear" aria-label="Reading options" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
   </div>
   <div id="opts" hidden>
@@ -116,9 +134,11 @@ fieldset{border:0;padding:0;margin:0 0 16px}legend{font-weight:500;padding:0;mar
     <button class="full" id="keep">Keep a copy on my shelf</button>
     <p id="extra" hidden></p>
   </div>
+  <div id="marks" hidden><h2>Bookmarks</h2><p id="nomarks">None yet. Press the ribbon at the top, or B, to mark the page you’re on.</p><ul id="marklist"></ul></div>
+  <div id="toast" role="status" hidden><span id="toastt"></span><button id="toastb"></button></div>
   <div class="chrome" id="barbot">
     <button id="left" aria-label="Page to the left"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <input type="range" id="slider" min="1" value="1" aria-label="Page">
+    <div id="track"><input type="range" id="slider" min="1" value="1" aria-label="Page"><div id="ticks"></div></div>
     <span id="count"></span>
     <button id="right" aria-label="Page to the right"><svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
     <button id="zout" class="wide" aria-label="Zoom out"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
@@ -218,7 +238,8 @@ const openPdf = async (file, password) => {
   try {
     const doc = await pdfjsLib.getDocument({ range, worker, password: password || undefined, rangeChunkSize: 262144, disableAutoFetch: true, disableStream: true, isEvalSupported: false, enableXfa: false, verbosity: 0 }).promise;
     const prefs = await doc.getViewerPreferences().catch(() => null);
-    return { count: doc.numPages, manga: prefs?.Direction === 'R2L', others: [], end, get: async i => {
+    return { count: doc.numPages, manga: prefs?.Direction === 'R2L' || undefined,
+      isText: async i => (await (await doc.getPage(i + 1)).getTextContent()).items.reduce((n, t) => n + (t.str || '').length, 0) > 900, others: [], end, get: async i => {
       const p = await doc.getPage(i + 1), one = p.getViewport({ scale: 1 });
       const viewport = p.getViewport({ scale: Math.sqrt(5e6 / (one.width * one.height)) }); // about 5 megapixels a page
       const c = document.createElement('canvas'); c.width = Math.round(viewport.width); c.height = Math.round(viewport.height);
@@ -279,7 +300,7 @@ const openFile = async file => {
       const name = file.name.replace(COMIC, '').replace(/_/g, ' ');
       const title = tag('Series') ? tag('Series') + (tag('Number') ? ' #' + tag('Number') : '') : got.title || name;
       return await begin({ id: file.name + '|' + file.size, title, file, others: got.others.filter(o => !/^ComicInfo\.xml$/i.test(o)), multi: got.multi,
-        count: got.pages.length, manga: got.manga || tag('Manga') === 'YesAndRightToLeft', end: w.end,
+        count: got.pages.length, manga: got.manga || /^yes/i.test(tag('Manga')) || /^ja\b/i.test(tag('LanguageISO')) || (/^no$/i.test(tag('Manga')) ? false : undefined), end: w.end,
         get: i => w.call({ op: 'page', entry: got.pages[i].e, name: got.pages[i].name }) });
     } catch (e) {
       w?.end(); if (late()) return;
@@ -294,12 +315,12 @@ const openFile = async file => {
 const openSample = () => {
   opening++;
   shut(); $('reader').hidden = false; $('home').hidden = true;
-  begin({ id: 'sample', title: SAMPLE.title, others: [], count: SAMPLE.pages.length, end() {}, get: async i => SAMPLE.pages[i] });
+  begin({ id: 'sample', manga: false, title: SAMPLE.title, others: [], count: SAMPLE.pages.length, end() {}, get: async i => SAMPLE.pages[i] });
 };
 
 const begin = async b => {
   const old = (await allBooks()).find(x => x.id === b.id) || {};
-  book = b; b.cache = new Map(); b.rec = { ...old, id: b.id, loose: b.loose, title: b.title, count: b.count, dir: old.dir || (b.manga ? 'rtl' : 'ltr'), page: clamp(old.page || 0, 0, b.count - 1), at: Date.now() };
+  book = b; b.cache = new Map(); b.rec = { ...old, id: b.id, loose: b.loose, title: b.title, count: b.count, dir: old.dir || (b.manga ? 'rtl' : 'ltr'), added: old.added || old.at || Date.now(), marks: old.marks || [], page: clamp(old.page || 0, 0, b.count - 1), at: Date.now() };
   page = b.rec.page; zoom = 1;
   $('name').textContent = b.title; $('slider').max = b.count;
   $('keep').hidden = !b.file;
@@ -307,11 +328,89 @@ const begin = async b => {
   $('extra').hidden = !b.others.length && !b.multi;
   $('extra').textContent = (b.multi ? 'This is one part of a multi-part archive, so later pages may be missing. ' : '') + (b.others.length ? 'Also in this archive, not opened: ' + b.others.slice(0, 12).join(', ') + (b.others.length > 12 ? ' and ' + (b.others.length - 12) + ' more' : '') + '.' : '');
   $('reader').classList.remove('quiet'); $('stage').focus({ preventScroll: true });
-  paintOpts(); await relayout();
+  // Older shelf entries were all saved as left to right, chosen or not, so those are checked once too.
+  const unsure = !b.rec.dirSet && b.rec.dir === 'ltr' && b.manga !== false;
+  if (unsure && (b.manga || mangaName(b))) { b.rec.dir = 'rtl'; b.rec.dirSet = 'auto'; }
+  toast(); paintOpts(); drawMarks(); await relayout();
+  if (book !== b) return;
+  if (unsure) b.rec.dirSet ? sayManga() : detectManga(b);
   if (risky.length) ask({ title: 'A program is hidden in this file', text: 'Comics only need pictures, but this archive also contains ' + risky.slice(0, 5).join(', ') + '. It has not been opened or run, and reading here is fine. Don’t extract the archive and run it.' });
   else hush();
   if (!b.rec.cover) makeCover(b);
 };
+/* ---------- manga opens right to left ---------- */
+// First what the file says about itself, then its name, then its pages: manga is
+// drawn in black and white, other comics mostly in colour. A choice made by hand always wins.
+const COLOUR = /\b(manhwa|manhua|webtoons?)\b/i;
+const mangaName = b => { const n = b.title + ' ' + b.id; return !COLOUR.test(n) && /\b(manga|tank[oō]u?bon|kodansha|shueisha|shogakukan|viz( media)?|yen press|seven seas|danke|1r0n|lucaz)\b|[\u3041-\u30ff]/i.test(n); };
+const isGrey = p => {
+  const c = document.createElement('canvas'), W = c.width = 64, H = c.height = 96, g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(p.img, 0, 0, W, H); const d = g.getImageData(0, 0, W, H).data, n = W * H;
+  let rg = 0, gb = 0, sum = 0, sq = 0, odd = 0;
+  for (let i = 0; i < d.length; i += 4) { rg += d[i] - d[i + 1]; gb += d[i + 1] - d[i + 2]; sum += d[i + 1]; sq += d[i + 1] ** 2; }
+  if (Math.sqrt(Math.max(0, sq / n - (sum / n) ** 2)) < 22) return null; // a nearly blank page says nothing
+  rg /= n; gb /= n; // yellowed paper tints every pixel alike
+  for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[i + 1] - rg) + Math.abs(d[i + 1] - d[i + 2] - gb) > 36) odd++;
+  return odd / n < .03;
+};
+const detectManga = async b => {
+  if (b.count < 5 || COLOUR.test(b.title + ' ' + b.id)) return;
+  const at = new Set([8, 12, 16, 20].map(i => Math.min(i, b.count - 2))), votes = [];
+  for (const i of at) {
+    if (await b.isText?.(i)) return; // a PDF of text, not drawings
+    const p = await load(i, b); if (book !== b || b.rec.dirSet) return;
+    if (p.w && p.w <= p.h) { const v = isGrey(p); if (v !== null) votes.push(v); }
+  }
+  trim(); if (votes.length < 2 && at.size > 1) return;
+  b.rec.dirSet = 'auto';
+  if (votes.filter(Boolean).length > votes.length * .7) { b.rec.dir = 'rtl'; paintOpts(); sayManga(); if (prefs.layout === 'two') show(page); else moved(); drawMarks(); }
+  putBook(b.rec);
+};
+const sayManga = () => toast('Opened as manga, right to left', 'Use left to right', () => set('dir', 'ltr'));
+
+/* ---------- a short message, with one thing to do about it ---------- */
+let toastT;
+const toast = (text, label, act) => {
+  clearTimeout(toastT); $('toast').hidden = !text; if (!text) return;
+  $('toastt').textContent = text; $('toastb').textContent = label;
+  $('toastb').onclick = () => { toast(); act(); };
+  toastT = setTimeout(() => toast(), 8000);
+};
+
+/* ---------- bookmarks ---------- */
+const onScreen = m => m.p >= page && m.p < page + (prefs.layout === 'two' ? shown : 1);
+const changeMarks = list => { book.rec.marks = list.sort((a, b) => a.p - b.p); putBook(book.rec); drawMarks(); };
+const dropMarks = gone => {
+  const b = book; changeMarks(b.rec.marks.filter(m => !gone.includes(m)));
+  toast('Bookmark removed', 'Undo', () => { if (book === b) changeMarks([...b.rec.marks.filter(m => !gone.some(g => g.p === m.p)), ...gone]); });
+};
+const toggleMark = async () => {
+  const b = book, gone = b.rec.marks.filter(onScreen); if (gone.length) return dropMarks(gone);
+  const m = { p: page, note: '', at: Date.now() }; toast(); changeMarks([...b.rec.marks, m]);
+  const p = await load(m.p, b); if (!p.w || !b.rec.marks.includes(m)) return;
+  const c = document.createElement('canvas'); c.width = 104; c.height = 148; const s = Math.max(104 / p.w, 148 / p.h);
+  c.getContext('2d').drawImage(p.img, (104 - p.w * s) / 2, 0, p.w * s, p.h * s); m.pic = c.toDataURL('image/jpeg', .7);
+  putBook(b.rec); if (book === b) drawMarks();
+};
+const paintMark = () => {
+  const on = book.rec.marks.some(onScreen); $('mark').setAttribute('aria-pressed', on);
+};
+const drawMarks = () => {
+  const b = book, list = b.rec.marks, last = Math.max(1, b.count - 1); paintMark(); $('nomarks').hidden = !!list.length;
+  $('ticks').replaceChildren(...list.map(m => { const i = document.createElement('i'), f = b.rec.dir === 'rtl' ? 1 - m.p / last : m.p / last; i.style.left = `calc(8px + (100% - 16px) * ${f})`; return i; }));
+  if ($('marklist').contains(document.activeElement) && document.activeElement.matches('input')) return; // don't redraw under someone typing
+  $('marklist').replaceChildren(...list.map(m => {
+    const li = document.createElement('li'), el = (t, c, name) => { const n = document.createElement(t); n.className = c; if (name) n.setAttribute('aria-label', name); return n; };
+    const go = el('button', 'go', 'Go to page ' + (m.p + 1)), pg = el('button', 'pg'), del = el('button', 'del', 'Remove bookmark on page ' + (m.p + 1)), note = el('input', '', 'Note for page ' + (m.p + 1));
+    if (m.pic) { const i = new Image(); i.src = m.pic; i.alt = ''; go.append(i); }
+    pg.textContent = 'Page ' + (m.p + 1); go.onclick = pg.onclick = () => { panel('marks', false); prefs.layout === 'scroll' ? jump(m.p) : show(m.p); };
+    del.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>'; del.onclick = () => dropMarks([m]);
+    note.placeholder = 'Add a note'; note.maxLength = 120; note.value = m.note || ''; note.oninput = () => { m.note = note.value; clearTimeout(saveT); saveT = setTimeout(() => putBook(b.rec), 400); };
+    note.onkeydown = e => { if (e.key === 'Enter') note.blur(); };
+    li.append(go, pg, del, note); return li;
+  }));
+};
+
 const makeCover = async b => {
   try {
     const p = await load(0, b); if (!p.w) return;
@@ -326,7 +425,7 @@ const shut = () => {
   putBook(book.rec); book.end(); for (const p of book.cache.values()) p.then(x => x.url && URL.revokeObjectURL(x.url));
   book = null; turn++; seen?.disconnect(); $('spread').replaceChildren(); $('strip').replaceChildren();
 };
-const goHome = () => { opening++; shut(); busy(''); $('opts').hidden = true; if (document.fullscreenElement) document.exitFullscreen(); $('reader').hidden = true; $('home').hidden = false; drawShelf(); };
+const goHome = () => { opening++; shut(); busy(''); options(false); toast(); if (document.fullscreenElement) document.exitFullscreen(); $('reader').hidden = true; $('home').hidden = false; drawShelf(); };
 
 /* A page, decoded and measured. Failures become a note in the page's place. */
 const load = (i, b = book) => {
@@ -427,7 +526,7 @@ const moved = () => {
   $('count').textContent = (last > page ? page + 1 + '–' + (last + 1) : page + 1) + ' of ' + book.count;
   $('slider').value = page + 1; $('slider').dir = book.rec.dir;
   book.rec.page = page; book.rec.done = last === book.count - 1; book.rec.at = Date.now();
-  clearTimeout(saveT); const r = book.rec; saveT = setTimeout(() => putBook(r), 400);
+  clearTimeout(saveT); const r = book.rec; saveT = setTimeout(() => putBook(r), 400); paintMark();
 };
 const relayout = () => {
   const s = prefs.layout === 'scroll'; $('strip').hidden = !s; $('spread').hidden = s; seen?.disconnect(); $('strip').replaceChildren(); $('spread').replaceChildren(); shown = 1;
@@ -441,7 +540,7 @@ const setZoom = (z, x, y) => {
   s.scrollLeft = l; s.scrollTop = t; $('zoomv').textContent = Math.round(zoom * 100) + '%';
 };
 const set = (k, v) => {
-  if (k === 'dir') { book.rec.dir = v; putBook(book.rec); } else { prefs[k] = v; savePrefs(); }
+  if (k === 'dir') { book.rec.dir = v; book.rec.dirSet = 'user'; toast(); putBook(book.rec); drawMarks(); } else { prefs[k] = v; savePrefs(); }
   paintOpts();
   if (k === 'fit') { zoom = 1; prefs.layout === 'scroll' ? (stripWidth(), jump(page)) : size(); } else relayout();
   $('zoomv').textContent = Math.round(zoom * 100) + '%';
@@ -451,14 +550,18 @@ const paintOpts = () => {
   $('keep').textContent = book.rec.kept ? 'Remove the copy from my shelf' : 'Keep a copy on my shelf'; $('zoomv').textContent = Math.round(zoom * 100) + '%';
 };
 let hushT;
-const hush = () => { clearTimeout(hushT); hushT = setTimeout(() => { if (book && $('opts').hidden && !$('reader').querySelector('.chrome :focus-visible,.chrome:hover')) $('reader').classList.add('quiet'); }, 2800); };
+const hush = () => { clearTimeout(hushT); hushT = setTimeout(() => { if (book && !panelOpen() && !$('reader').querySelector('.chrome :focus-visible,.chrome:hover')) $('reader').classList.add('quiet'); }, 2800); };
 const chrome = on => { const r = $('reader').classList; r.toggle('quiet', on === undefined ? undefined : !on); if (r.contains('quiet')) options(false); };
-const options = on => { $('opts').hidden = !on; $('gear').setAttribute('aria-expanded', on); };
+const panel = (id, on) => { // one panel at a time
+  for (const [p, b] of [['opts', 'gear'], ['marks', 'list']]) { const open = p === id && on; $(p).hidden = !open; $(b).setAttribute('aria-expanded', open); }
+};
+const options = on => panel('opts', on), panelOpen = () => !$('opts').hidden || !$('marks').hidden;
 const fullscreen = () => { document.fullscreenElement ? document.exitFullscreen() : $('reader').requestFullscreen?.().catch(() => {}); };
 if (!document.fullscreenEnabled) $('full').hidden = true;
 
 $('close').onclick = goHome; $('full').onclick = fullscreen;
 $('gear').onclick = () => options($('opts').hidden);
+$('mark').onclick = toggleMark; $('list').onclick = () => { drawMarks(); panel('marks', $('marks').hidden); };
 $('left').onclick = () => side(-1); $('right').onclick = () => side(1);
 $('zin').onclick = () => setZoom(zoom * 1.25); $('zout').onclick = () => setZoom(zoom / 1.25); $('zoomv').onclick = () => setZoom(1);
 $('slider').oninput = e => { $('count').textContent = e.target.value + ' of ' + book.count; };
@@ -487,7 +590,7 @@ addEventListener('pointermove', e => {
 addEventListener('pointerup', () => { st.classList.remove('drag'); });
 st.addEventListener('click', e => {
   const far = down?.far; down = null; if (far || !book) return;
-  if (!$('opts').hidden) return options(false);
+  if (panelOpen()) return options(false);
   const x = e.clientX / st.clientWidth;
   if (prefs.layout === 'scroll' || (x > .3 && x < .7)) chrome(); else side(x < .5 ? -1 : 1);
 });
@@ -518,7 +621,9 @@ st.addEventListener('wheel', e => {
 addEventListener('resize', () => { if (book) prefs.layout === 'scroll' ? stripWidth() : size(); });
 
 addEventListener('keydown', e => {
-  if (!book || $('dlg').open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ($('dlg').open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!book) { if (e.key === '/' && !$('home').hidden && !e.target.matches?.('input,select')) { e.preventDefault(); $('search').focus(); } return; }
+  if (e.target.matches?.('#marks input')) { if (e.key === 'Escape') { e.target.blur(); options(false); } return; }
   const inUi = e.target.closest?.('button,input'), k = e.key.toLowerCase();
   if (inUi && (k === ' ' || k === 'enter' || (e.target.id === 'slider' && /arrow|home|end|page/.test(k)))) return;
   const read = d => { // move down the page first, then on
@@ -528,26 +633,37 @@ addEventListener('keydown', e => {
   const act = { arrowright: () => side(1), arrowleft: () => side(-1), arrowdown: () => { st.scrollTop += 90; }, arrowup: () => { st.scrollTop -= 90; },
     ' ': () => read(e.shiftKey ? -1 : 1), pagedown: () => read(1), pageup: () => read(-1), home: () => prefs.layout === 'scroll' ? jump(0) : show(0), end: () => prefs.layout === 'scroll' ? jump(book.count - 1) : show(book.count - 1),
     1: () => set('layout', 'one'), 2: () => set('layout', 'two'), 3: () => set('layout', 'scroll'), w: () => set('fit', prefs.fit === 'width' ? 'page' : 'width'),
-    '+': () => setZoom(zoom * 1.25), '=': () => setZoom(zoom * 1.25), '-': () => setZoom(zoom / 1.25), 0: () => setZoom(1), m: () => set('dir', book.rec.dir === 'rtl' ? 'ltr' : 'rtl'), f: fullscreen,
-    escape: () => $('opts').hidden ? goHome() : options(false) }[k];
+    '+': () => setZoom(zoom * 1.25), '=': () => setZoom(zoom * 1.25), '-': () => setZoom(zoom / 1.25), 0: () => setZoom(1), m: () => set('dir', book.rec.dir === 'rtl' ? 'ltr' : 'rtl'), f: fullscreen, b: toggleMark,
+    escape: () => panelOpen() ? options(false) : goHome() }[k];
   if (act) { e.preventDefault(); act(); }
 });
 
 /* ---------- home ---------- */
+let library = [];
 const drawShelf = async () => {
-  let list = (await allBooks()).sort((a, b) => b.at - a.at);
-  if (!list.some(b => b.id === 'sample')) list.push({ id: 'sample', title: SAMPLE.title, page: 0, count: SAMPLE.pages.length });
+  const list = await allBooks();
+  if (!list.some(b => b.id === 'sample')) list.push({ id: 'sample', title: SAMPLE.title, page: 0, at: 0, count: SAMPLE.pages.length });
+  library = list; paintShelf();
+};
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }), names = (a, b) => byName.compare(a.title, b.title);
+const far = b => b.done ? -1 : b.page / b.count; // finished comics go last, not first
+const SORTS = { read: (a, b) => b.at - a.at, added: (a, b) => (b.added || b.at) - (a.added || a.at), az: names, za: (a, b) => names(b, a), most: (a, b) => far(b) - far(a) || b.at - a.at };
+const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const paintShelf = () => {
+  const typed = $('search').value.trim(), words = fold(typed).split(/\s+/).filter(Boolean);
+  const list = library.filter(b => { const t = fold(b.title + ' ' + b.id.replace(/\|\d+$/, '')); return words.every(w => t.includes(w)); }).sort(SORTS[prefs.sort] || SORTS.read);
+  $('none').hidden = !!list.length; $('nonet').textContent = list.length ? '' : 'Nothing on your shelf matches “' + typed + '”.';
   $('shelf').replaceChildren(...list.map(b => {
     const li = document.createElement('li'), el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x) n.textContent = x; return n; };
     const cover = el('button', 'cover'); cover.setAttribute('aria-label', 'Read ' + b.title);
-    const src = b.cover || (b.id === 'sample' && covers[0]); if (src) { const im = el('img'); im.src = src; im.alt = ''; cover.append(im); } else cover.textContent = b.title;
+    const src = b.cover || (b.id === 'sample' && covers[0]); if (src) { const im = el('img'); im.loading = 'lazy'; im.src = src; im.alt = ''; cover.append(im); } else cover.textContent = b.title;
     cover.onclick = async () => {
       if (b.id === 'sample') return openSample();
       if (b.kept) { const f = await store('files', 'readonly', s => s.get(b.id)).catch(() => null); if (f) return openFile(f instanceof File ? f : new File([f], b.id.replace(/\|\d+$/, ''))); }
       if (await ask({ title: 'Pick the file again', text: 'Browsers can’t reopen a file by themselves. Choose ' + b.id.replace(/\|\d+$/, '') + ' and you’ll be back on page ' + (b.page + 1) + '. To skip this next time, use “Keep a copy on my shelf” in the reading options.', ok: 'Choose file', cancel: true })) $('file').click();
     };
     const bar = el('div', 'bar'), u = el('u'); u.style.width = (b.done ? 100 : b.page / b.count * 100) + '%'; bar.append(u);
-    li.append(cover, bar, el('b', '', b.title), el('i', '', (b.id === 'sample' ? 'Sample, ' : '') + (b.done ? 'finished' : b.page ? 'page ' + (b.page + 1) + ' of ' + b.count : b.count + ' pages') + (b.kept ? ', copy kept' : '')));
+    li.append(cover, bar, el('b', '', b.title), el('i', '', (b.id === 'sample' ? 'Sample, ' : '') + (b.done ? 'finished' : b.page ? 'page ' + (b.page + 1) + ' of ' + b.count : b.count + ' pages') + (b.marks?.length ? ', ' + b.marks.length + (b.marks.length > 1 ? ' bookmarks' : ' bookmark') : '') + (b.kept ? ', copy kept' : '')));
     if (b.id !== 'sample') {
       const a = el('div', 'acts'), x = el('button', '', 'Remove'); x.setAttribute('aria-label', 'Remove ' + b.title + ' from the shelf');
       x.onclick = async () => {
@@ -561,6 +677,9 @@ const drawShelf = async () => {
 };
 const covers = [0, 2, 1].map(i => URL.createObjectURL(SAMPLE.pages[i]));
 $('fan').append(...[covers[1], covers[2], covers[0]].map(u => { const i = new Image(); i.src = u; i.alt = ''; return i; }));
+$('sort').value = SORTS[prefs.sort] ? prefs.sort : 'read';
+$('sort').onchange = e => { prefs.sort = e.target.value; savePrefs(); paintShelf(); };
+$('search').oninput = paintShelf; $('clear').onclick = () => { $('search').value = ''; paintShelf(); $('search').focus(); };
 $('fan').onclick = openSample; $('pick').onclick = () => $('file').click();
 $('file').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) openFiles(f); };
 

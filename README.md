@@ -15,8 +15,9 @@ It can also be hosted as a static site.
 - Reads all the common comic formats (see below), including password-protected CBR, CB7 and PDF
 - Handles large files by reading them in slices instead of loading them whole (CB7 is the exception)
 - One page, two pages or continuous scroll; fit to page or width; zoom and fullscreen
-- Left-to-right or right-to-left order, set automatically when `ComicInfo.xml` marks a manga
-- A shelf that remembers your page, with an optional copy of the comic kept in the browser
+- Manga opens right to left on its own. It is recognised by the file's own metadata, its name, or mostly black-and-white pages; you can switch, and your choice is remembered per comic
+- Bookmarks with thumbnails and notes, shown on the page slider
+- A shelf that remembers your page, with search, sorting and an optional copy of the comic kept in the browser
 - Shows only pictures, never runs anything in an archive, and warns if it contains programs (this is not a virus scan)
 
 ## Formats
@@ -44,6 +45,8 @@ The type is detected from the contents, so a wrongly named file still opens. Dro
 | W | Fit width or whole page |
 | + − 0 | Zoom in, out, reset |
 | M | Switch reading order |
+| B | Add or remove a bookmark |
+| / | Search the shelf |
 | F | Fullscreen |
 | Esc | Close |
 
