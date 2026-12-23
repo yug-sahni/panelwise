@@ -8,7 +8,7 @@ A comic reader that runs in the browser. Open a comic archive, a PDF or a set of
 
 Download or clone the repo and open `index.html`. There is no build step and no server needed.
 
-It can also be hosted as a static site.
+It can also be hosted as a static site, such as GitHub Pages. There it can be installed as an app that works offline, and that can open CBR, CBZ, CB7 and CBT files directly (Chrome and Edge on a computer).
 
 ## Features
 
@@ -18,6 +18,10 @@ It can also be hosted as a static site.
 - Manga opens right to left on its own. It is recognised by the file's own metadata, its name, or mostly black-and-white pages; you can switch, and your choice is remembered per comic
 - Bookmarks with thumbnails and notes, shown on the page slider
 - A shelf that remembers your page, with search, sorting and an optional copy of the comic kept in the browser
+- Series are grouped by title and number, and finishing one volume offers the next
+- Shelf filters for unread, in progress and finished comics
+- Back up the shelf, progress and bookmarks to a file, and restore them anywhere (comic files are not included)
+- A grid of all pages, brightness, a warm tint, and trimming of empty margins
 - Shows only pictures, never runs anything in an archive, and warns if it contains programs (this is not a virus scan)
 
 ## Formats
@@ -46,6 +50,7 @@ The type is detected from the contents, so a wrongly named file still opens. Dro
 | + − 0 | Zoom in, out, reset |
 | M | Switch reading order |
 | B | Add or remove a bookmark |
+| T | Show all pages |
 | / | Search the shelf |
 | F | Fullscreen |
 | Esc | Close |
@@ -57,6 +62,7 @@ The type is detected from the contents, so a wrongly named file still opens. Dro
 | `index.html` | The interface and reader |
 | `worker.js` | Unpacks archives in a background worker |
 | `logo.svg` | Logo and browser tab icon |
+| `manifest.webmanifest`, `sw.js`, `icon-*.png` | Installing and offline use, when hosted |
 | `sample.js` | The built-in sample comic, drawn as SVG |
 | `unrar.js`, `unrar-wasm.js` | RAR support, from node-unrar-js |
 | `7z.js`, `7z-wasm.js` | 7z support, from 7z-wasm. Loaded only when needed |
