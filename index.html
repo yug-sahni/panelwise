@@ -81,7 +81,7 @@ kbd{font:700 13px Rubik,sans-serif;background:var(--card);border-radius:5px;padd
     <label class="tick" for="group"><input type="checkbox" id="group"> Group series</label></div>
   <ul id="shelf"></ul>
   <p id="none" role="status" hidden><span id="nonet"></span> <button id="clear">Show everything</button></p>
-  <div class="keys"><span><kbd>←</kbd><kbd>→</kbd> turn page</span><span><kbd>Space</kbd> read on</span><span><kbd>1</kbd> one page</span><span><kbd>2</kbd> two pages</span><span><kbd>3</kbd> scroll</span><span><kbd>W</kbd> fit width</span><span><kbd>+</kbd><kbd>−</kbd><kbd>0</kbd> zoom</span><span><kbd>M</kbd> manga order</span><span><kbd>B</kbd> bookmark</span><span><kbd>T</kbd> all pages</span><span><kbd>/</kbd> search shelf</span><span><kbd>F</kbd> fullscreen</span><span><kbd>Esc</kbd> close</span></div>
+  <div class="keys"><span><kbd>←</kbd><kbd>→</kbd> turn page</span><span><kbd>Mouse back</kbd><kbd>Mouse forward</kbd> previous, next page</span><span><kbd>Space</kbd> read on</span><span><kbd>1</kbd> one page</span><span><kbd>2</kbd> two pages</span><span><kbd>3</kbd> scroll</span><span><kbd>W</kbd> fit width</span><span><kbd>+</kbd><kbd>−</kbd><kbd>0</kbd> zoom</span><span><kbd>M</kbd> manga order</span><span><kbd>B</kbd> bookmark</span><span><kbd>T</kbd> all pages</span><span><kbd>/</kbd> search shelf</span><span><kbd>F</kbd> fullscreen</span><span><kbd>Esc</kbd> close</span></div>
 </main>
 
 <section id="reader" hidden aria-label="Comic reader">
@@ -710,6 +710,16 @@ st.addEventListener('wheel', e => {
   if (!edge) { wheelAt = e.timeStamp; return; }
   if (e.timeStamp - wheelAt > 350) { wheelAt = e.timeStamp; step(e.deltaY > 0 ? 1 : -1); }
 }, { passive: false });
+/* The back and forward buttons on a mouse turn pages while a comic is open: forward is always the next
+   page, in manga too. Some mouse software sends keys instead, so those count as well. On the shelf
+   they go back and forward in the browser as usual. */
+const sideButton = (e, d, turn) => {
+  if (!book || !d) return;
+  e.preventDefault(); e.stopPropagation();
+  if (turn && !e.repeat && !document.querySelector('dialog[open]') && $('grid').hidden) step(d);
+};
+for (const t of ['mousedown', 'mouseup', 'auxclick']) addEventListener(t, e => sideButton(e, { 3: -1, 4: 1 }[e.button], t === 'mouseup'), true);
+addEventListener('keydown', e => sideButton(e, e.key === 'BrowserBack' ? -1 : e.key === 'BrowserForward' ? 1 : e.altKey && !e.ctrlKey && !e.metaKey ? { ArrowLeft: -1, ArrowRight: 1 }[e.key] : 0, true), true);
 addEventListener('resize', () => { if (book) prefs.layout === 'scroll' ? stripWidth() : size(); });
 
 addEventListener('keydown', e => {

@@ -43,6 +43,7 @@ The type is detected from the contents, so a wrongly named file still opens. Dro
 | Key | Action |
 | --- | --- |
 | ← → | Turn page |
+| Mouse back / forward buttons | Previous / next page |
 | Space / Shift+Space | Read on / back |
 | Home / End | First / last page |
 | 1, 2, 3 | One page, two pages, scroll |
